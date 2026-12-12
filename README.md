@@ -45,11 +45,10 @@ npm start
 
 ## インターネット越しに遊ぶには
 
-同じWi-Fi以外の友達と遊ぶには、サーバーをネット上に置く必要があります。
-Render・Railway・Fly.io など Node.js が動くサービスに、このフォルダをそのままデプロイすれば動きます
-（ポートは環境変数 `PORT` で変更できます）。
+GitHub + Supabase + Google Cloud Run で公開できます。手順は **[DEPLOY.md](DEPLOY.md)** を見てください。
 
-> ⚠️ データは `data/db.json` に保存されます。デプロイ先では「永続ディスク」を設定しないと、再起動でデータが消えることがあります。
+- 環境変数 `SUPABASE_URL` と `SUPABASE_SERVICE_KEY` があるとセーブデータを Supabase に保存します
+- ないときはこれまでどおり `data/db.json` に保存します（PCで遊ぶとき）
 
 ## ファイル構成
 
@@ -58,7 +57,9 @@ server.js        サーバー（ログイン・対戦・トレード・マーケ
 game.js          対戦ルールとCPUの思考
 shared/cards.js  カード40種のデータ・称号・ルール（サーバーと画面で共通）
 public/          画面（index.html / style.css / app.js）
-data/db.json     セーブデータ（自動で作られます）
+data/db.json     セーブデータ（PCで動かすとき。自動で作られます）
+supabase/        Supabase のテーブル作成SQL
+Dockerfile       Cloud Run 用の設定
 ```
 
 カードを追加・調整したいときは `shared/cards.js` を編集してください。

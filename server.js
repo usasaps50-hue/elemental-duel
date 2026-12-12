@@ -12,14 +12,53 @@ const DATA_FILE = process.env.DATA_FILE || path.join(process.env.DATA_DIR || pat
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 // ================= データ保存 =================
+// SUPABASE_URL と SUPABASE_SERVICE_KEY があれば Supabase に、なければ data/db.json に保存する
+const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SB_KEY = process.env.SUPABASE_SERVICE_KEY || '';
+const USE_SB = !!(SB_URL && SB_KEY);
+const SB_ROW = process.env.SUPABASE_ROW_ID || 'main';
+const sbHeaders = () => (SB_KEY.startsWith('sb_') ? { apikey: SB_KEY } : { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY });
+
 let db = { users: {}, names: {}, sessions: {}, market: [], trades: [], seq: 1 };
-try { db = { ...db, ...JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) }; } catch (e) { /* 初回 */ }
-// 60日以上前のログイン情報は削除
 const SESSION_MS = 60 * 864e5;
-Object.entries(db.sessions).forEach(([k, v]) => { if (Date.now() - v.at > SESSION_MS) delete db.sessions[k]; });
-let saveTimer = null;
+
+async function loadDb() {
+  if (USE_SB) {
+    // 読み込みに失敗したら起動しない（空のデータで上書きしてしまうのを防ぐ）
+    const r = await fetch(`${SB_URL}/rest/v1/game_state?id=eq.${encodeURIComponent(SB_ROW)}&select=data`, { headers: sbHeaders() });
+    if (!r.ok) throw new Error(`Supabase から読み込めません (${r.status}): ${await r.text()}`);
+    const rows = await r.json();
+    if (rows[0]) db = { ...db, ...rows[0].data };
+    console.log(`💾 Supabase に保存します（ユーザー ${Object.keys(db.users).length} 人）`);
+  } else {
+    try { db = { ...db, ...JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) }; } catch (e) { /* 初回 */ }
+    console.log(`💾 ${DATA_FILE} に保存します`);
+  }
+  // 60日以上前のログイン情報は削除
+  Object.entries(db.sessions).forEach(([k, v]) => { if (Date.now() - v.at > SESSION_MS) delete db.sessions[k]; });
+}
+
+let saveTimer = null, writing = null, dirty = false;
+async function writeRemote() {
+  if (writing) { dirty = true; return writing; }
+  writing = (async () => {
+    do {
+      dirty = false;
+      try {
+        const r = await fetch(`${SB_URL}/rest/v1/game_state`, {
+          method: 'POST',
+          headers: { ...sbHeaders(), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ id: SB_ROW, data: db, updated_at: new Date().toISOString() }),
+        });
+        if (!r.ok) { console.error('Supabase への保存に失敗', r.status, await r.text()); dirty = true; await new Promise((ok) => setTimeout(ok, 3000)); }
+      } catch (e) { console.error('Supabase への保存に失敗', e.message); dirty = true; await new Promise((ok) => setTimeout(ok, 3000)); }
+    } while (dirty);
+  })();
+  try { await writing; } finally { writing = null; }
+}
 function writeNow() {
   clearTimeout(saveTimer); saveTimer = null;
+  if (USE_SB) return writeRemote();
   const tmp = DATA_FILE + '.tmp';
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
   fs.writeFileSync(tmp, JSON.stringify(db));
@@ -27,10 +66,15 @@ function writeNow() {
 }
 function save() {
   if (saveTimer) return;
-  saveTimer = setTimeout(writeNow, 300);
+  saveTimer = setTimeout(writeNow, USE_SB ? 1000 : 300);
 }
 // サーバー停止・再起動のときに必ず保存する
-['SIGTERM', 'SIGINT'].forEach((sig) => process.on(sig, () => { try { writeNow(); } catch (e) { console.error(e); } process.exit(0); }));
+let stopping = false;
+['SIGTERM', 'SIGINT'].forEach((sig) => process.on(sig, async () => {
+  if (stopping) return; stopping = true;
+  try { await Promise.race([writeNow(), new Promise((ok) => setTimeout(ok, 8000))]); } catch (e) { console.error(e); }
+  process.exit(0);
+}));
 const nextId = (p) => p + (db.seq++).toString(36);
 
 class ApiError extends Error { constructor(msg, code = 400) { super(msg); this.code = code; } }
@@ -265,7 +309,7 @@ function setSession(req, res, u) {
 
 // ログイン・登録の試行回数制限（パスワード総当たり・大量登録の防止）
 const attempts = new Map();
-function clientIp(req) { return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(); }
+function clientIp(req) { const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean); return xff.length ? xff[xff.length - 1] : req.socket.remoteAddress || ''; }
 function limit(req, key, max, windowMs) {
   const k = key + ':' + clientIp(req), now = Date.now();
   const list = (attempts.get(k) || []).filter((t) => now - t < windowMs);
@@ -656,7 +700,8 @@ const server = http.createServer((req, res) => {
       const set = clients.get(user.id);
       if (set) { set.delete(res); if (!set.size) clients.delete(user.id); }
       if (!isOnline(user.id)) {
-        queue = queue.filter((q) => q.userId !== user.id);
+        // クラウドでは接続が定期的に張り直されるので、少し待ってから待ち行列から外す
+        setTimeout(() => { if (!isOnline(user.id)) queue = queue.filter((q) => q.userId !== user.id); }, 10000);
         offlineTimers.set(user.id, setTimeout(() => {
           if (isOnline(user.id)) return;
           friendsPresence(user);
@@ -690,10 +735,10 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
+loadDb().then(() => server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n🃏 エレメンタル・デュエル サーバー起動！`);
   console.log(`  このPC:        http://localhost:${PORT}`);
   Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal)
     .forEach((i) => console.log(`  スマホ(同じWi-Fi): http://${i.address}:${PORT}`));
   console.log('');
-});
+})).catch((e) => { console.error('起動できませんでした:', e.message); process.exit(1); });
