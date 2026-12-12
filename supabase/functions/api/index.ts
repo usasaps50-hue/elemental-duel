@@ -4,7 +4,7 @@
 // リアルタイム通知は Supabase Realtime の Broadcast で各プレイヤー専用チャンネルに送る。
 import postgres from 'npm:postgres@3.4.5';
 import '../_shared/cards.js';
-import { Game, GameError, cpuNextAction, makeCpuDeck } from '../_shared/game.js';
+import { Game, GameError, cpuNextAction, makeCpuDeck, setupTutorial, tutorialCpuAction } from '../_shared/game.js';
 
 const CD = globalThis.CardData;
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL'), { prepare: false, max: 4, idle_timeout: 20, connect_timeout: 10 });
@@ -73,7 +73,7 @@ function newUser(name, salt, pass) {
     coins: 500, xp: 0, wins: 0, losses: 0, rating: 1000,
     cards, deck, favorites: ['f2', 'w2', 'l2'], title: 'rookie', avatar: CD.AVATARS[Math.floor(Math.random() * 8)], bio: '',
     friends: [], reqIn: [], reqOut: [], stats: { sales: 0, trades: 0, packs: 0, everUR: false },
-    history: [], lastDaily: '', gameId: null,
+    history: [], lastDaily: '', gameId: null, tut: 'start',
   };
 }
 async function getUsers(t, ids, lock) {
@@ -124,6 +124,7 @@ async function meView(t, u) {
     ...publicProfile(u, u), id: u.id, chan: u.chan, coins: u.coins, cards: u.cards, deck: u.deck,
     dailyAvailable: u.lastDaily !== today(), xpTotal: u.xp,
     counts: { friendReq: u.reqIn.length, trades: tr[0].n }, gameId: u.gameId || null,
+    tut: u.tut || 'start', tutPack: !!u.tutPack,
   };
 }
 
@@ -176,6 +177,7 @@ async function broadcastGame(t, g) {
 
 async function startGame(t, mode, a, b, users) {
   const g = new Game(rid('g'), mode, a, b);
+  if (mode === 'tutorial') setupTutorial(g);
   g.start();
   await t`insert into ed_games (id, state) values (${g.id}, ${t.json({ ...g })})`;
   for (const p of g.players) {
@@ -212,6 +214,14 @@ async function finish(t, g) {
     u.gameId = null;
     const opp = g.players[1 - i];
     const result = g.winner === 'draw' ? 'draw' : g.winner === i ? 'win' : 'lose';
+    if (g.mode === 'tutorial') {
+      // チュートリアル戦は戦績に数えない。勝ったら次のステップ（パック）へ
+      if (result === 'win' && (u.tut || 'start') === 'start') u.tut = 'pack';
+      await putUser(t, u);
+      await push(t, u, 'gameover', { result, coins: 0, xp: 0, rate: 0, levelUp: 0, reason: g.endReason, tutorial: true });
+      await push(t, u, 'me', await meView(t, u));
+      continue;
+    }
     let coins, xp, rate = 0;
     if (g.mode === 'cpu') { coins = result === 'win' ? 30 : 10; xp = result === 'win' ? 50 : 20; }
     else { coins = result === 'win' ? 60 : 20; xp = result === 'win' ? 100 : 40; }
@@ -248,7 +258,7 @@ async function runCpu(gameId) {
       if (!g || g.winner !== null || !g.players[g.turn].cpu) return false;
       if (g.cpuRunner && g.cpuRunner !== me && Date.now() - (g.cpuAt || 0) < 5000) return false;
       g.cpuRunner = me; g.cpuAt = Date.now();
-      const pi = g.turn, act = cpuNextAction(g);
+      const pi = g.turn, act = g.mode === 'tutorial' ? tutorialCpuAction(g) : cpuNextAction(g);
       try {
         if (act.type === 'play') g.play(pi, act.uid, act.target);
         else if (act.type === 'attack') g.attack(pi, act.uid, act.target);
@@ -590,6 +600,33 @@ on('POST', '/match/invite-cancel', async ({ t, user, body }) => {
   const r = await t`delete from ed_invites where id = ${String(body.id || '')} and from_id = ${user.id} returning to_id`;
   if (r.length) await pushId(t, r[0].to_id, 'invite-cancel', { id: body.id });
   return { ok: true };
+});
+
+// ---- チュートリアル ----
+const TUT_PACK = ['f2', 'n3', 'd3', 'l4', 'f4']; // ノーマル3枚 → レア2枚の順で出る（中身は固定）
+const TUT_REWARD = 300;
+on('POST', '/tutorial/battle', async ({ t, user }) => {
+  await clearStaleGame(t, user);
+  if (user.gameId) fail('すでに対戦中です');
+  const g = await startGame(t, 'tutorial', { userId: user.id, name: user.name, avatar: user.avatar, title: '', deck: ['f1'] },
+    { userId: 'cpu', cpu: true, name: '練習用かかし', avatar: '🎯', title: 'トレーニング', deck: ['d1'] }, { [user.id]: user });
+  return { gameId: g.id };
+});
+on('POST', '/tutorial/pack', async ({ t, user }) => {
+  if (user.tutPack) fail('チュートリアルパックは受け取り済みです');
+  user.tutPack = true;
+  const cards = TUT_PACK.map((id) => ({ id, isNew: !user.cards[id] }));
+  TUT_PACK.forEach((id) => addCards(user, id, 1));
+  user.stats.packs++;
+  if ((user.tut || 'start') !== 'done') user.tut = 'deck';
+  await putUser(t, user);
+  return { cards, me: await meView(t, user) };
+});
+on('POST', '/tutorial/done', async ({ t, user, body }) => {
+  let reward = 0;
+  if ((user.tut || 'start') !== 'done') { user.tut = 'done'; if (!body.skip) { reward = TUT_REWARD; user.coins += reward; } }
+  await putUser(t, user);
+  return { reward, me: await meView(t, user) };
 });
 
 async function myGame(t, user, lock) {

@@ -144,6 +144,7 @@ function renderPage() {
   const P = { home: pageHome, cards: pageCards, shop: pageShop, market: pageMarket, friends: pageFriends, profile: pageProfile };
   el.innerHTML = (P[S.page] || pageHome)();
   if (S.page === 'market') loadMarket();
+  setTimeout(Tut.flow, 0);
 }
 
 // ================= ホーム =================
@@ -185,6 +186,7 @@ function pageHome() {
           <div>⚔️ 緑に光るユニットをタップ → 赤く光る相手をタップで攻撃。</div>
           <div>⚡速攻：出したターンに攻撃可 / 🛡守護：先に倒す必要あり / ✨聖盾：1回だけダメージ無効</div>
           <div>⏱ 1ターン${CD.RULES.TURN_SECONDS}秒。デッキは${CD.RULES.DECK_SIZE}枚（同じカード2枚まで・URは1枚）。</div>
+          <button class="btn sm" style="margin-top:4px" onclick="Tut.startBattle()">🦉 練習対戦（チュートリアル）をもう一度</button>
         </div></div>
     </div>
   </div>`;
@@ -241,6 +243,9 @@ function pageShop() {
   const P = CD.RULES.PACKS;
   return `<div class="page col" style="gap:16px">
     <h1 class="page-title">ショップ</h1>
+    ${S.me.tut === 'pack' && !S.me.tutPack ? `<div class="tut-panel"><div class="pack" style="width:70px;height:96px;font-size:34px;background:linear-gradient(155deg,#34d399,#0f6b73)">🎓</div>
+      <div class="grow col" style="gap:6px"><b>チュートリアルパック</b><span class="small">初回限定・無料！レアカード入り</span>
+      <button class="btn gold" id="tut-pack-btn" onclick="Tut.openPack()">🎁 無料で開封</button></div></div>` : ''}
     ${S.me.dailyAvailable ? `<button class="btn gold block" onclick="A.daily()">🎁 デイリーボーナス 🪙100 を受け取る</button>` : ''}
     <div class="pack-row">
       ${['normal', 'premium'].map((k) => `<div class="panel col" style="align-items:center;width:230px">
@@ -428,7 +433,7 @@ function renderBattle() {
   const root = $('#battle-root');
   if (!root) return;
   const g = S.game;
-  if (!g) { root.innerHTML = ''; document.body.style.overflow = ''; return; }
+  if (!g) { root.innerHTML = ''; document.body.style.overflow = ''; Tut.battleTick(); return; }
   document.body.style.overflow = 'hidden';
   const T = validTargets();
   const KW = { rush: '⚡', guard: '🛡', shield: '✨' };
@@ -447,7 +452,7 @@ function renderBattle() {
   const hero = (p, side) => `<div class="b-hero ${side === 'opp' && T.has('hero') ? 'target' : ''}" data-hero="${side}" onclick="event.stopPropagation();A.tapHero('${side}')">
       <span class="avatar md">${p.avatar}</span><div><div class="small" style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(p.name)}</b></div><div class="b-hp">${p.hp}</div></div></div>`;
   const anyAction = g.myTurn && (g.me.hand.some(canPlay) || g.me.field.some((u) => u.canAttack && u.atk > 0));
-  const hand = g.me.hand.map((c) => cardHTML(c.id, { cls: [S.sel && S.sel.uid === c.uid ? 'sel' : '', canPlay(c) ? 'can' : g.myTurn ? 'no' : ''].join(' '), attrs: `onclick="event.stopPropagation();A.tapHand('${c.uid}')"` })).join('');
+  const hand = g.me.hand.map((c) => cardHTML(c.id, { cls: [S.sel && S.sel.uid === c.uid ? 'sel' : '', canPlay(c) ? 'can' : g.myTurn ? 'no' : ''].join(' '), attrs: `data-uid="${c.uid}" onclick="event.stopPropagation();A.tapHand('${c.uid}')"` })).join('');
   let hint = '';
   if (S.sel && S.sel.kind === 'unit') hint = '攻撃する相手をタップ';
   else if (S.sel && S.sel.kind === 'hand' && CD.CARD_MAP[S.sel.id].target && canPlay({ id: S.sel.id })) hint = '対象をタップして使用';
@@ -462,9 +467,12 @@ function renderBattle() {
   if (S.result) {
     const r = S.result, L = { win: ['WIN!', 'win'], lose: ['LOSE...', 'lose'], draw: ['DRAW', 'lose'] }[r.result];
     result = `<div class="result" onclick="event.stopPropagation()"><div class="box"><h1 class="${L[1]}">${L[0]}</h1><p class="muted">${esc(r.reason || '')}</p>
-      <div class="row" style="justify-content:center;gap:16px;margin:16px 0;font-weight:800"><span class="coin">+${r.coins}</span><span>⭐ +${r.xp} XP</span>${r.rate ? `<span>📈 ${r.rate > 0 ? '+' : ''}${r.rate}</span>` : ''}</div>
+      <div class="row" style="justify-content:center;gap:16px;margin:16px 0;font-weight:800;${r.tutorial ? 'display:none' : ''}"><span class="coin">+${r.coins}</span><span>⭐ +${r.xp} XP</span>${r.rate ? `<span>📈 ${r.rate > 0 ? '+' : ''}${r.rate}</span>` : ''}</div>
       ${r.levelUp ? `<p style="color:var(--gold);font-weight:900;font-size:18px">🎉 レベル${r.levelUp}に上がった！（+🪙100）</p>` : ''}
-      <div class="row" style="justify-content:center"><button class="btn primary" onclick="A.leaveGame()">ホームへ</button>${g.mode === 'cpu' ? '<button class="btn" onclick="A.leaveGame(true)">もう一度</button>' : ''}</div></div></div>`;
+      ${r.tutorial ? (r.result === 'win'
+        ? `<p style="font-weight:800">🦉 練習対戦クリア！ルールはばっちりだね！</p><div class="row" style="justify-content:center"><button class="btn primary" onclick="A.leaveGame()">次へ ▶</button></div>`
+        : `<p style="font-weight:800">🦉 もう一度やってみよう！</p><div class="row" style="justify-content:center"><button class="btn" onclick="A.leaveGame()">ホームへ</button><button class="btn primary" onclick="A.leaveGame();Tut.startBattle()">もう一度</button></div>`)
+      : `<div class="row" style="justify-content:center"><button class="btn primary" onclick="A.leaveGame()">ホームへ</button>${g.mode === 'cpu' ? '<button class="btn" onclick="A.leaveGame(true)">もう一度</button>' : ''}</div>`}</div></div>`;
   }
   const backs = Array.from({ length: Math.min(g.opp.handCount, 9) }, () => '<div class="b-cardback"></div>').join('');
   root.innerHTML = `<div class="battle" onclick="A.bgTap()">
@@ -482,6 +490,7 @@ function renderBattle() {
   </div>`;
   fitHand();
   tickTimer();
+  Tut.battleTick();
 }
 
 // 手札の枚数に合わせて重なり具合を調整し、画面からはみ出さないようにする
@@ -515,6 +524,7 @@ function animateEvents(g) {
 function tickTimer() {
   const el = $('.b-timer');
   if (!el || !S.game) return;
+  if (S.game.mode === 'tutorial') { el.textContent = ''; return; }
   const s = Math.max(0, Math.ceil((S.deadline - Date.now()) / 1000));
   el.textContent = '⏱ ' + s;
   el.classList.toggle('warn', s <= 15);
@@ -531,7 +541,13 @@ setInterval(() => {
   const cpuStuck = !g.myTurn && g.opp.cpu && now - S.lastGameAt > 6000;
   if ((overdue || cpuStuck) && now - lastTick > 4000) { lastTick = now; api('/api/game/tick', {}).catch(() => {}); }
   // リアルタイム通知が届かなかった場合の保険
-  if (now - S.lastGameAt > 8000 && now - S.lastSync > 8000) { S.lastSync = now; api('/api/game').then(applyGame).catch(() => {}); }
+  if (now - S.lastGameAt > 8000 && now - S.lastSync > 8000) {
+    S.lastSync = now;
+    api('/api/game').then(applyGame).catch(() => {
+      // 終了の通知を取りこぼしたとき
+      if (S.game && !S.result) { S.result = { result: S.game.result || 'draw', coins: 0, xp: 0, reason: '対戦が終了しました', tutorial: S.game.mode === 'tutorial' }; renderBattle(); }
+    });
+  }
 }, 1000);
 
 // ================= リアルタイム（Supabase Realtime） =================
@@ -634,7 +650,7 @@ const A = {
   respondInvite: (id, accept) => { S.pendingInvite = null; closeModal(); run(async () => { const r = await api('/api/match/respond', { id, accept }); if (r.gameId) A.resume(); }); },
 
   tapHand(uid) {
-    const g = S.game; if (!g || S.result) return;
+    const g = S.game; if (!g || S.result || !Tut.gate('hand', uid)) return;
     const c = g.me.hand.find((x) => x.uid === uid); if (!c) return;
     const card = CD.CARD_MAP[c.id];
     if (S.sel && S.sel.uid === uid) {
@@ -650,7 +666,7 @@ const A = {
     renderBattle();
   },
   tapUnit(uid, side) {
-    const g = S.game; if (!g || S.result) return;
+    const g = S.game; if (!g || S.result || !Tut.gate(side, uid)) return;
     if (S.sel && validTargets().has(uid)) {
       if (S.sel.kind === 'hand') return A.act({ type: 'play', uid: S.sel.uid, target: uid });
       return A.act({ type: 'attack', uid: S.sel.uid, target: uid });
@@ -663,15 +679,16 @@ const A = {
     renderBattle();
   },
   tapHero(side) {
+    if (!Tut.gate(side === 'opp' ? 'hero' : 'myhero')) return;
     if (side === 'opp' && S.sel && validTargets().has('hero')) {
       if (S.sel.kind === 'hand') return A.act({ type: 'play', uid: S.sel.uid, target: 'hero' });
       return A.act({ type: 'attack', uid: S.sel.uid, target: 'hero' });
     }
     if (S.sel) { S.sel = null; S.preview = null; renderBattle(); }
   },
-  bgTap() { if (S.sel || S.preview) { S.sel = null; S.preview = null; renderBattle(); } },
-  playSel() { if (S.sel) A.act({ type: 'play', uid: S.sel.uid }); },
-  endTurn() { A.act({ type: 'end' }); },
+  bgTap() { if (!Tut.gate('bg')) return; if (S.sel || S.preview) { S.sel = null; S.preview = null; renderBattle(); } },
+  playSel() { if (!Tut.gate('play')) return; if (S.sel) A.act({ type: 'play', uid: S.sel.uid }); },
+  endTurn() { if (Tut.gate('end')) A.act({ type: 'end' }); },
   act(body) { S.sel = null; S.preview = null; renderBattle(); run(() => api('/api/game/action', body)); },
   battleMenu() {
     modal(`<h3>メニュー</h3><div class="col"><button class="btn block" onclick="A.closeModal();A.showLog()">📜 ログを見る</button>
@@ -681,7 +698,7 @@ const A = {
   leaveGame(again) {
     const mode = S.game && S.game.mode;
     S.game = null; S.result = null; S.sel = null; S.preview = null; renderBattle();
-    run(async () => { setMe(await api('/api/me')); renderPage(); if (again && mode === 'cpu') A.cpu(); });
+    run(async () => { setMe(await api('/api/me')); if (mode === 'tutorial' && S.me.tut === 'pack') S.page = 'home'; renderPage(); if (again && mode === 'cpu') A.cpu(); });
   },
 
   // --- カード ---
@@ -726,14 +743,19 @@ const A = {
     S.deck = pick.slice(0, CD.RULES.DECK_SIZE).map((c) => c.id);
     renderPage(); toast('おすすめデッキを組みました。保存を押してね');
   },
-  deckSave: () => run(async () => { setMe(await api('/api/deck', { deck: S.deck })); S.deck = S.me.deck.slice(); renderPage(); toast('デッキを保存しました', 'ok'); }),
+  deckSave: () => run(async () => {
+    setMe(await api('/api/deck', { deck: S.deck })); S.deck = S.me.deck.slice(); renderPage(); toast('デッキを保存しました', 'ok');
+    if (S.me.tut === 'deck') await Tut.finish();
+  }),
 
   openPack: (type) => run(async () => {
     const r = await api('/api/pack', { type });
     setMe(r.me); renderPage();
     const P = CD.RULES.PACKS[type];
-    modal(`<h3 class="center">${P.name} 開封！</h3><div class="reveal">${r.cards.map((x, i) => cardHTML(x.id, { isNew: x.isNew, cls: 'clickable', style: `animation-delay:${i * 0.18}s`, attrs: `onclick="A.cardDetail('${x.id}')"` })).join('')}</div>
-      <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="A.closeModal()">閉じる</button><button class="btn primary grow" ${S.me.coins < P.price ? 'disabled' : ''} onclick="A.openPack('${type}')">もう1パック（🪙${P.price}）</button></div>`);
+    PackFx.open(r.cards, { pack: type, buttons: [
+      { label: '閉じる', cls: 'ghost' },
+      { label: `もう1パック（🪙${P.price}）`, cls: 'primary', disabled: S.me.coins < P.price, fn: () => A.openPack(type) },
+    ] });
   }),
 
   // --- マーケット ---

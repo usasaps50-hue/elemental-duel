@@ -73,7 +73,8 @@ class Game {
     p.mana = p.maxMana;
     p.field.forEach((u) => (u.canAttack = true));
     this.draw(this.turn);
-    this.turnEndsAt = Date.now() + RULES.TURN_SECONDS * 1000;
+    // チュートリアルは時間制限なし
+    this.turnEndsAt = Date.now() + (this.mode === 'tutorial' ? 86400 : RULES.TURN_SECONDS) * 1000;
     this.checkWin();
   }
 
@@ -326,6 +327,26 @@ function cpuNextAction(g) {
   return { type: 'end' };
 }
 
+// ---- チュートリアル ----
+// 山札は上から引く順番どおりに並べる（draw は配列の末尾から取るので逆順で積む）
+const TUT_PLAYER = ['f1', 'n2', 'f3', 'w2', 'l3', 'f2', 'd2', 'w1', 'n1', 'l1', 'f1', 'n2', 'w2', 'd1', 'l2', 'f2', 'n1', 'w1', 'd2', 'l1'];
+const TUT_DUMMY = ['d1', 'l2', 'w1', 'l1', 'w1', 'd1', 'l1', 'w1', 'd1', 'l1', 'w1', 'd1', 'l1', 'w1', 'd1', 'l1', 'w1', 'd1', 'l1', 'w1'];
+function setupTutorial(g) {
+  g.players[0].deck = TUT_PLAYER.slice().reverse().map((id) => ({ uid: newUid(), id }));
+  g.players[1].deck = TUT_DUMMY.slice().reverse().map((id) => ({ uid: newUid(), id }));
+  g.players[1].hp = 10;
+  g.turn = 0;
+}
+// 練習相手は攻撃しない。手札の先頭から出せるユニットを1ターンに1体だけ出す
+function tutorialCpuAction(g) {
+  const me = g.players[g.turn];
+  if (me.playedThisTurn !== g.turnNo && me.field.length < 3) {
+    const c = me.hand.find((x) => CARD_MAP[x.id].type === 'unit' && CARD_MAP[x.id].cost <= me.mana);
+    if (c) { me.playedThisTurn = g.turnNo; return { type: 'play', uid: c.uid }; }
+  }
+  return { type: 'end' };
+}
+
 function makeCpuDeck() {
   const ids = Object.keys(CARD_MAP);
   const pool = shuffle(ids.slice()).slice(0, 14);
@@ -338,4 +359,4 @@ function makeCpuDeck() {
   return deck;
 }
 
-export { Game, GameError, cpuNextAction, makeCpuDeck };
+export { Game, GameError, cpuNextAction, makeCpuDeck, setupTutorial, tutorialCpuAction };
