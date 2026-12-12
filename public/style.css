@@ -382,3 +382,6 @@ h1, h2, h3 { margin: 0; }
 .po-card.facedown.r-R .po-back { box-shadow: 0 0 0 3px #8fd3ff, 0 0 40px #5ec8ffcc; }
 .po-card.facedown.r-SR .po-back { box-shadow: 0 0 0 3px #ffd86b, 0 0 46px #ffd86bdd; }
 .po-card.facedown.r-UR .po-back { box-shadow: 0 0 0 3px #ff9bf0, 0 0 56px #ff6bd6, 0 0 90px #6bffde88; }
+/* 対象を選んでいる間は、カードの詳細を小さく横によけて、下のユニットをタップできるようにする */
+.b-preview.aim { pointer-events: none; left: 8px; bottom: calc(min(19vw, 104px) * 1.4 + 64px); transform: scale(.55); transform-origin: left bottom; opacity: .85; }
+@media (min-width: 700px) { .b-preview.aim { bottom: 200px; } }

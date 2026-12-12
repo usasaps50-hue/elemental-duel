@@ -459,7 +459,8 @@ function renderBattle() {
   let preview = '';
   if (S.preview) {
     const pv = S.preview;
-    preview = `<div class="b-preview" onclick="event.stopPropagation()">${cardHTML(pv.id, pv.unit ? { atk: pv.unit.atk, hp: pv.unit.hp } : {})}
+    const aim = S.sel && S.sel.kind === 'hand' && CD.CARD_MAP[pv.id].target && canPlay({ id: pv.id });
+    preview = `<div class="b-preview ${aim ? 'aim' : ''}" onclick="event.stopPropagation()">${cardHTML(pv.id, pv.unit ? { atk: pv.unit.atk, hp: pv.unit.hp } : {})}
       ${pv.play ? `<button class="btn primary" onclick="A.playSel()">▶ 使う</button>` : ''}
       ${pv.unit ? '' : `<div class="small muted" style="background:#000a;padding:4px 10px;border-radius:8px">${pv.play ? 'もう一度タップでも使えます' : pv.reason || ''}</div>`}</div>`;
   }
