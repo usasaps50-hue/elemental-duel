@@ -69,9 +69,9 @@ function cardHTML(id, o = {}) {
   if (!c) return '';
   const e = CD.ELEMENTS[c.el];
   const atk = o.atk ?? c.atk, hp = o.hp ?? c.hp;
-  return `<div class="card r-${c.rarity} ${o.cls || ''}" style="--c:${e.color};--d:${e.dark};${o.style || ''}" ${o.attrs || ''}>
+  return `<div class="card r-${c.rarity} ${o.cls || ''}" style="--ec:${e.color};--ed:${e.dark};${o.style || ''}" ${o.attrs || ''}>
     <div class="cost">${c.cost}</div><div class="rar">${c.rarity}</div>
-    <div class="art">${c.emoji}</div><div class="nm">${esc(c.name)}</div><div class="tx">${esc(CD.describe(c))}</div>
+    <div class="art">${c.emoji}<span class="elm">${e.icon}</span></div><div class="nm">${esc(c.name)}</div><div class="tx">${esc(CD.describe(c))}</div>
     ${c.type === 'unit' ? `<div class="stats"><div class="atk">${atk}</div><div class="hp">${hp}</div></div>` : '<div class="spell">スペル</div>'}
     ${o.count != null ? `<div class="cnt">×${o.count}</div>` : ''}${o.isNew ? '<div class="new">NEW</div>' : ''}
   </div>`;
