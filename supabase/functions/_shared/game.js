@@ -1,6 +1,6 @@
 // 対戦エンジン（サーバー側で全ルールを判定する）
 import './cards.js';
-const { CARD_MAP, RULES } = globalThis.CardData;
+const { CARD_MAP, RULES, COMBOS, COMBO_MAP, comboPick } = globalThis.CardData;
 
 const newUid = () => 'c' + crypto.randomUUID().replace(/-/g, '').slice(0, 10);
 
@@ -196,11 +196,46 @@ class Game {
         case 'buff':
           if (tgt && tgt.kind === 'unit') { tgt.u.atk += f.a; tgt.u.hp += f.h; tgt.u.maxHp += f.h; this.ev({ t: 'buff', uid: tgt.u.uid }); }
           break;
+        case 'rushAll':
+          this.players[pi].field.forEach((u) => { u.atk += f.a; u.canAttack = true; this.ev({ t: 'buff', uid: u.uid }); });
+          break;
+        case 'shieldAll':
+          this.players[pi].field.forEach((u) => { u.shield = true; this.ev({ t: 'buff', uid: u.uid }); });
+          break;
+        case 'manaFull':
+          this.players[pi].mana = this.players[pi].maxMana;
+          break;
         case 'buffAll':
           this.players[pi].field.forEach((u) => { u.atk += f.a; u.hp += f.h; u.maxHp += f.h; this.ev({ t: 'buff', uid: u.uid }); });
           break;
       }
     }
+  }
+
+  // コンボ：手札の役を使い切って効果を出す（1ターンに1回・マナ不要）
+  combo(pi, comboId, target) {
+    this.assertTurn(pi);
+    this.events = [];
+    const p = this.players[pi];
+    p.timeouts = 0;
+    const cb = COMBO_MAP[comboId];
+    if (!cb) throw new GameError('そのコンボはありません');
+    if (p.comboTurn === this.turnNo) throw new GameError('コンボは1ターンに1回までです');
+    const uids = comboPick(p.hand, cb);
+    if (!uids) throw new GameError('役が揃っていません');
+    let tgt = null;
+    if (cb.target) {
+      tgt = this.validTarget(pi, cb, target);
+      if (!tgt) throw new GameError('対象を選んでください');
+    }
+    const ids = uids.map((u) => p.hand.find((c) => c.uid === u).id);
+    p.hand = p.hand.filter((c) => !uids.includes(c.uid));
+    p.comboTurn = this.turnNo;
+    this.ev({ t: 'combo', side: pi, id: cb.id, cards: ids, to: tgt ? (tgt.kind === 'hero' ? 'hero' + tgt.side : tgt.u.uid) : null });
+    this.addLog(`${p.name} のコンボ「${cb.name}」！`);
+    this.applyFx(pi, cb.fx, tgt);
+    this.cleanup();
+    this.checkWin();
   }
 
   attack(pi, attackerUid, target) {
@@ -265,7 +300,7 @@ class Game {
     return {
       id: this.id, mode: this.mode, seq: this.seq, turnNo: this.turnNo, now: Date.now(),
       myTurn: this.turn === pi, turnEndsAt: this.turnEndsAt,
-      me: { ...pub(me), hand: me.hand }, opp: pub(op),
+      me: { ...pub(me), hand: me.hand, comboUsed: me.comboTurn === this.turnNo }, opp: pub(op),
       log: this.log.slice(-12), events: this.events.map((e) => {
         const o = 'side' in e ? { ...e, mine: e.side === pi } : { ...e };
         if (typeof o.to === 'string' && o.to.startsWith('hero')) o.to = Number(o.to.slice(4)) === pi ? 'heroMe' : 'heroOpp';
@@ -280,6 +315,17 @@ class Game {
 // ---- CPU の思考 ----
 function cpuNextAction(g) {
   const pi = g.turn, me = g.players[pi], op = g.players[1 - pi];
+  // 役が揃っていたらコンボを使う（強い役を優先）
+  if (me.comboTurn !== g.turnNo) {
+    for (const cb of COMBOS.slice().reverse()) {
+      if (!comboPick(me.hand, cb)) continue;
+      if (cb.target === 'allyUnit') { if (!me.field.length) continue; return { type: 'combo', id: cb.id, target: me.field.slice().sort((a, b) => b.atk - a.atk)[0].uid }; }
+      if (cb.target === 'enemyUnit') { if (!op.field.length) continue; return { type: 'combo', id: cb.id, target: op.field.slice().sort((a, b) => b.atk + b.hp - (a.atk + a.hp))[0].uid }; }
+      if (cb.fx.some((f) => f.t === 'aoe') && !op.field.length) continue;
+      if (cb.fx.some((f) => f.t === 'rushAll' || f.t === 'shieldAll') && me.field.length < 2) continue;
+      return { type: 'combo', id: cb.id };
+    }
+  }
   const playable = me.hand
     .map((c) => ({ c, card: CARD_MAP[c.id] }))
     .filter((x) => x.card.cost <= me.mana)

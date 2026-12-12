@@ -94,6 +94,9 @@
       case 'buff': return `+${f.a}/+${f.h}する`;
       case 'buffAll': return `味方ユニット全体を+${f.a}/+${f.h}`;
       case 'selfDmg': return `自分のリーダーに${f.v}ダメージ`;
+      case 'rushAll': return `味方全員の攻撃力+${f.a}、すぐ攻撃できる`;
+      case 'shieldAll': return '味方全員に聖盾';
+      case 'manaFull': return 'マナが全回復';
     }
     return '';
   }
@@ -107,6 +110,60 @@
       parts.push((card.type === 'unit' ? '登場時：' : '') + t);
     }
     return parts.join('\n');
+  }
+
+  // ---- コンボ（手札で役を揃えると発動できる） ----
+  // cards：揃えるカード / elements：その属性のカードを1枚ずつ（カードは何でもよい）
+  const COMBOS = [
+    { id: 'swordshield', name: '剣と盾', icon: '🗡️', el: 'fire', cards: ['f2', 'l2'], target: 'allyUnit', fx: [{ t: 'buff', a: 2, h: 2 }] },
+    { id: 'night', name: '夜の使い', icon: '🦇', el: 'dark', cards: ['d1', 'd5'], fx: [{ t: 'face', v: 3 }, { t: 'heal', v: 3 }] },
+    { id: 'dragon', name: '竜の盟約', icon: '🐉', el: 'wind', cards: ['n7', 'f8'], target: 'enemyUnit', fx: [{ t: 'destroy' }, { t: 'draw', v: 1 }] },
+    { id: 'flame3', name: '炎の三銃士', icon: '🔥', el: 'fire', cards: ['f1', 'f2', 'f4'], fx: [{ t: 'aoe', v: 2 }] },
+    { id: 'sea3', name: '海の守り', icon: '🌊', el: 'water', cards: ['w1', 'w2', 'w4'], fx: [{ t: 'heal', v: 8 }] },
+    { id: 'gale3', name: '疾風迅雷', icon: '🌪️', el: 'wind', cards: ['n1', 'n2', 'n4'], fx: [{ t: 'rushAll', a: 1 }] },
+    { id: 'holy3', name: '聖なる誓い', icon: '✨', el: 'light', cards: ['l1', 'l2', 'l4'], fx: [{ t: 'shieldAll' }] },
+    { id: 'dark3', name: '闇夜の宴', icon: '🌑', el: 'dark', cards: ['d1', 'd2', 'd4'], fx: [{ t: 'face', v: 5 }] },
+    { id: 'four', name: '四天の集い', icon: '👑', el: 'light', cards: ['f6', 'w5', 'n5', 'd7'], fx: [{ t: 'aoe', v: 3 }, { t: 'draw', v: 2 }] },
+    { id: 'five', name: '五行の調べ', icon: '🌈', el: 'rainbow', elements: ['fire', 'water', 'wind', 'light', 'dark'], fx: [{ t: 'draw', v: 3 }, { t: 'manaFull' }] },
+  ];
+  const COMBO_MAP = {};
+  COMBOS.forEach((c) => (COMBO_MAP[c.id] = c));
+  const comboSize = (cb) => (cb.cards || cb.elements).length;
+  function comboText(cb) {
+    const t = cb.fx.map(fxText).join('、');
+    return cb.target ? `${TARGETS[cb.target]}に${t}` : t;
+  }
+  // 手札（[{uid,id}]）から役に使うカードを選ぶ。揃っていなければ null
+  function comboPick(hand, cb) {
+    const used = new Set(), out = [];
+    if (cb.cards) {
+      for (const id of cb.cards) {
+        const c = hand.find((x) => x.id === id && !used.has(x.uid));
+        if (!c) return null;
+        used.add(c.uid); out.push(c.uid);
+      }
+    } else {
+      for (const el of cb.elements) {
+        // その属性でいちばんコストの低いカードを使う
+        const c = hand.filter((x) => CARD_MAP[x.id].el === el && !used.has(x.uid)).sort((a, b) => CARD_MAP[a.id].cost - CARD_MAP[b.id].cost)[0];
+        if (!c) return null;
+        used.add(c.uid); out.push(c.uid);
+      }
+    }
+    return out;
+  }
+  // 画面用：役の各枠が埋まっているか
+  function comboProgress(hand, cb) {
+    const used = new Set();
+    const slots = (cb.cards || cb.elements).map((key) => {
+      const c = cb.cards
+        ? hand.find((x) => x.id === key && !used.has(x.uid))
+        : hand.filter((x) => CARD_MAP[x.id].el === key && !used.has(x.uid)).sort((a, b) => CARD_MAP[a.id].cost - CARD_MAP[b.id].cost)[0];
+      if (c) used.add(c.uid);
+      return { key, uid: c ? c.uid : null };
+    });
+    const have = slots.filter((x) => x.uid).length;
+    return { slots, have, size: slots.length, ready: have === slots.length };
   }
 
   const RULES = {
@@ -166,7 +223,7 @@
     return { level, cur: rest, need: 100 + 50 * (level - 1) };
   }
 
-  const api = { ELEMENTS, RARITY, KEYWORDS, TARGETS, CARDS, CARD_MAP, RULES, TITLES, TITLE_MAP, AVATARS, describe, maxCopies, validateDeck, levelInfo };
+  const api = { ELEMENTS, RARITY, KEYWORDS, TARGETS, CARDS, CARD_MAP, COMBOS, COMBO_MAP, comboSize, comboText, comboPick, comboProgress, RULES, TITLES, TITLE_MAP, AVATARS, describe, maxCopies, validateDeck, levelInfo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CardData = api;
 })(typeof window !== 'undefined' ? window : globalThis);

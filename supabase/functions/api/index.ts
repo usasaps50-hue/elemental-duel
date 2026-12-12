@@ -261,6 +261,7 @@ async function runCpu(gameId) {
       const pi = g.turn, act = g.mode === 'tutorial' ? tutorialCpuAction(g) : cpuNextAction(g);
       try {
         if (act.type === 'play') g.play(pi, act.uid, act.target);
+        else if (act.type === 'combo') g.combo(pi, act.id, act.target);
         else if (act.type === 'attack') g.attack(pi, act.uid, act.target);
         else g.endTurn(pi);
       } catch (e) { try { g.endTurn(pi); } catch (e2) { /* */ } }
@@ -646,6 +647,7 @@ on('POST', '/game/action', async ({ t, user, body }) => {
   try {
     if (body.type === 'play') g.play(pi, body.uid, body.target);
     else if (body.type === 'attack') g.attack(pi, body.uid, body.target);
+    else if (body.type === 'combo') g.combo(pi, String(body.id || ''), body.target);
     else if (body.type === 'end') g.endTurn(pi);
     else if (body.type === 'surrender') g.surrender(pi);
     else fail('不明な操作です');

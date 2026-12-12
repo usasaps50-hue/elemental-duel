@@ -185,6 +185,7 @@ function pageHome() {
           <div>👆 手札をタップ → もう一度タップ（または「使う」）でプレイ。</div>
           <div>⚔️ 緑に光るユニットをタップ → 赤く光る相手をタップで攻撃。</div>
           <div>⚡速攻：出したターンに攻撃可 / 🛡守護：先に倒す必要あり / ✨聖盾：1回だけダメージ無効</div>
+          <div>🌟 <b>コンボ</b>：手札で役（決まったカードの組み合わせ）を揃えると、右の「COMBO」から発動できる。1ターンに1回・マナ不要</div>
           <div>⏱ 1ターン${CD.RULES.TURN_SECONDS}秒。デッキは${CD.RULES.DECK_SIZE}枚（同じカード2枚まで・URは1枚）。</div>
           <button class="btn sm" style="margin-top:4px" onclick="Tut.startBattle()">🦉 練習対戦（チュートリアル）をもう一度</button>
         </div></div>
@@ -230,6 +231,7 @@ function deckHTML() {
       <div class="deckstrip">${strip || '<span class="muted small" style="padding:10px">下のカードをタップしてデッキに追加</span>'}</div>
       ${changed ? '<div class="small muted">未保存の変更があります・<a href="#" onclick="A.deckReset();return false" style="color:var(--sub)">元に戻す</a></div>' : '<div class="small muted">デッキのカードをタップで外せます</div>'}
     </div>
+    ${Combo.deckPanelHTML()}
     ${filterBar(f, 'filter')}
     <div class="cardgrid">${list.map((c) => {
       const left = S.me.cards[c.id] - (cnt[c.id] || 0);
@@ -416,6 +418,12 @@ function canPlay(c) {
 function validTargets() {
   const g = S.game, set = new Set();
   if (!g || !S.sel || !g.myTurn) return set;
+  if (S.sel.kind === 'combo') {
+    const cb = CD.COMBO_MAP[S.sel.id];
+    if (cb.target === 'allyUnit') g.me.field.forEach((u) => set.add(u.uid));
+    else if (cb.target === 'enemyUnit') g.opp.field.forEach((u) => set.add(u.uid));
+    return set;
+  }
   if (S.sel.kind === 'hand') {
     const card = CD.CARD_MAP[S.sel.id];
     if (!card.target || card.cost > g.me.mana) return set;
@@ -452,9 +460,11 @@ function renderBattle() {
   const hero = (p, side) => `<div class="b-hero ${side === 'opp' && T.has('hero') ? 'target' : ''}" data-hero="${side}" onclick="event.stopPropagation();A.tapHero('${side}')">
       <span class="avatar md">${p.avatar}</span><div><div class="small" style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(p.name)}</b></div><div class="b-hp">${p.hp}</div></div></div>`;
   const anyAction = g.myTurn && (g.me.hand.some(canPlay) || g.me.field.some((u) => u.canAttack && u.atk > 0));
-  const hand = g.me.hand.map((c) => cardHTML(c.id, { cls: [S.sel && S.sel.uid === c.uid ? 'sel' : '', canPlay(c) ? 'can' : g.myTurn ? 'no' : ''].join(' '), attrs: `data-uid="${c.uid}" onclick="event.stopPropagation();A.tapHand('${c.uid}')"` })).join('');
+  const hl = Combo.assistUids();
+  const hand = g.me.hand.map((c) => cardHTML(c.id, { cls: [S.sel && S.sel.uid === c.uid ? 'sel' : '', canPlay(c) ? 'can' : g.myTurn ? 'no' : '', hl.has(c.uid) ? 'combo-hl' : ''].join(' '), attrs: `data-uid="${c.uid}" onclick="event.stopPropagation();A.tapHand('${c.uid}')"` })).join('');
   let hint = '';
   if (S.sel && S.sel.kind === 'unit') hint = '攻撃する相手をタップ';
+  else if (S.sel && S.sel.kind === 'combo') hint = `⚡ ${CD.COMBO_MAP[S.sel.id].name}：対象をタップ`;
   else if (S.sel && S.sel.kind === 'hand' && CD.CARD_MAP[S.sel.id].target && canPlay({ id: S.sel.id })) hint = '対象をタップして使用';
   let preview = '';
   if (S.preview) {
@@ -487,7 +497,7 @@ function renderBattle() {
     <div class="b-bar">${hero(g.me, 'me')}${mana(g.me)}<div class="grow"></div><span class="b-info">山札${g.me.deckCount}</span>
       <button class="b-endbtn ${g.myTurn ? (anyAction ? '' : 'hot') : 'idle'}" ${g.myTurn ? '' : 'disabled'} onclick="event.stopPropagation();A.endTurn()">${g.myTurn ? 'ターン終了' : '相手の番…'}</button></div>
     <div class="b-hand">${hand}</div>
-    ${hint ? `<div class="b-hint">${hint}</div>` : ''}${preview}${result}
+    ${hint ? `<div class="b-hint">${hint}</div>` : ''}${preview}${Combo.battleHTML()}${result}
   </div>`;
   fitHand();
   tickTimer();
@@ -681,6 +691,7 @@ const A = {
   tapUnit(uid, side) {
     const g = S.game; if (!g || S.result || !Tut.gate(side, uid)) return;
     if (S.sel && validTargets().has(uid)) {
+      if (S.sel.kind === 'combo') return A.act({ type: 'combo', id: S.sel.id, target: uid });
       if (S.sel.kind === 'hand') return A.act({ type: 'play', uid: S.sel.uid, target: uid });
       return A.act({ type: 'attack', uid: S.sel.uid, target: uid });
     }
@@ -710,7 +721,7 @@ const A = {
   showLog() { if (S.game) modal(`<h3>バトルログ</h3><div class="list small">${S.game.log.slice().reverse().map((l) => `<div class="item">${esc(l)}</div>`).join('')}</div><button class="btn block" style="margin-top:12px" onclick="A.closeModal()">閉じる</button>`); },
   leaveGame(again) {
     const mode = S.game && S.game.mode;
-    S.game = null; S.result = null; S.sel = null; S.preview = null; renderBattle();
+    S.game = null; S.result = null; S.sel = null; S.preview = null; S.comboOpen = false; S.comboAssist = null; renderBattle();
     run(async () => { setMe(await api('/api/me')); if (mode === 'tutorial' && S.me.tut === 'pack') S.page = 'home'; renderPage(); if (again && mode === 'cpu') A.cpu(); });
   },
 
@@ -721,6 +732,7 @@ const A = {
       <div class="row wrap" style="justify-content:center"><span class="chip">${e.icon} ${e.name}属性</span><span class="chip">${CD.RARITY[c.rarity].name}</span><span class="chip">${c.type === 'unit' ? 'ユニット' : 'スペル'}</span></div>
       <div class="small" style="white-space:pre-line;text-align:center">${esc(CD.describe(c)) || '特殊能力なし'}</div>
       ${c.kw.map((k) => `<div class="small muted">${CD.KEYWORDS[k].name}：${CD.KEYWORDS[k].desc}</div>`).join('')}
+      ${Combo.combosOf(id).map((cb) => `<div class="cbd-tag">⚡ コンボ「${cb.icon} ${esc(cb.name)}」：${cb.cards.map((x) => esc(CD.CARD_MAP[x].name)).join('＋')} → ${esc(CD.comboText(cb))}</div>`).join('')}
       <div class="row" style="gap:16px"><span>所持 <b>${n}</b> 枚</span><span id="cd-price" class="muted small">マーケット最安：…</span></div>
       <div class="col" style="width:100%">
         ${n ? `<button class="btn block ${fav ? 'ghost' : 'gold'}" onclick="A.toggleFav('${id}')">${fav ? '★ お気に入りから外す' : '☆ お気に入りに設定（プロフィールに表示）'}</button>

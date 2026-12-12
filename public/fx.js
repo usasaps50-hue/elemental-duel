@@ -131,10 +131,56 @@
     impact(p, { core: '#ffffff', mid: '#ffe08a', edge: '#ff8a1f' });
   }
 
+  // ---- コンボのカットイン ----
+  async function cutIn(e) {
+    const cb = CD.COMBO_MAP[e.id];
+    if (!cb) return;
+    const L = getLayer();
+    const bg = cb.el === 'rainbow' ? 'linear-gradient(100deg,#ff6bd6,#ffd86b,#6bffde,#8b6bff)' : `linear-gradient(100deg,${CD.ELEMENTS[cb.el].dark},${CD.ELEMENTS[cb.el].color} 45%,${CD.ELEMENTS[cb.el].dark})`;
+    const cards = (e.cards || []).map((id, i, a) => {
+      const rot = (i - (a.length - 1) / 2) * 9;
+      return `<div class="ci-card" style="--r:${rot}deg;--d:${i * 0.06}s">${cardHTML(id, { style: '--w:var(--ciw)' })}</div>`;
+    }).join('');
+    const box = document.createElement('div');
+    box.className = 'ci ' + (e.mine ? 'mine' : 'opp');
+    box.style.setProperty('--band', bg);
+    box.innerHTML = `<div class="ci-dim"></div><div class="ci-lines"></div>
+      <div class="ci-band"><div class="ci-band-shine"></div></div>
+      <div class="ci-cards">${cards}</div>
+      <div class="ci-text"><div class="ci-who">${e.mine ? 'COMBO!' : '相手のCOMBO!'}</div>
+        <div class="ci-name"><span class="ci-icon">${cb.icon}</span>${esc(cb.name)}</div>
+        <div class="ci-fx">${esc(CD.comboText(cb))}</div></div>`;
+    L.appendChild(box);
+    try { navigator.vibrate && navigator.vibrate([30, 40, 60]); } catch (er) { /* */ }
+    await sleep(1500);
+    box.classList.add('out');
+    await sleep(280);
+    box.remove();
+  }
+
   // ---- 1回の更新ぶんの演出 ----
   async function playEvents(g) {
     const evs = g.events || [];
     const jobs = [];
+    const ce = evs.find((e) => e.t === 'combo');
+    if (ce) {
+      await cutIn(ce);
+      const cb = CD.COMBO_MAP[ce.id];
+      const src = elOf(ce.mine ? 'heroMe' : 'heroOpp');
+      const enemyHero = ce.mine ? 'heroOpp' : 'heroMe', myHero = ce.mine ? 'heroMe' : 'heroOpp';
+      const el = cb.el === 'rainbow' ? 'light' : cb.el;
+      const dmgUnits = evs.filter((x) => x.t === 'unit' && x.mine !== ce.mine).map((x) => x.uid);
+      const buffed = evs.filter((x) => x.t === 'buff').map((x) => x.uid);
+      for (const f of cb.fx) {
+        if ((f.t === 'destroy' || f.t === 'dmg') && ce.to) jobs.push(shoot(src, elOf(ce.to), el, { big: true }));
+        else if (f.t === 'face') jobs.push(shoot(src, elOf(enemyHero), el, { big: true }));
+        else if (f.t === 'aoe') dmgUnits.forEach((uid, i) => jobs.push(sleep(i * 70).then(() => shoot(src, elOf(uid), el, { arcSign: i % 2 ? 1 : -1 }))));
+        else if (f.t === 'heal' || f.t === 'manaFull' || f.t === 'draw') sparkle(elOf(myHero), f.t === 'heal' ? '#4ade80' : '#8be9ff');
+        else if (f.t === 'buff' || f.t === 'rushAll' || f.t === 'shieldAll') buffed.forEach((uid) => sparkle(elOf(uid), f.t === 'shieldAll' ? '#fff3b0' : '#fde047'));
+      }
+      if (jobs.length) await Promise.all(jobs);
+      return;
+    }
     for (const e of evs) {
       if (e.t === 'attack') {
         jobs.push(lunge(elOf(e.from), elOf(e.to)));
@@ -161,5 +207,5 @@
     if (jobs.length) await Promise.all(jobs);
   }
 
-  window.BattleFx = { playEvents, hasFx: (g) => (g.events || []).some((e) => e.t === 'attack' || (e.t === 'play' && CD.CARD_MAP[e.id] && CD.CARD_MAP[e.id].fx.some((f) => ['dmg', 'destroy', 'face', 'aoe', 'buff', 'heal', 'selfDmg'].includes(f.t)))) };
+  window.BattleFx = { playEvents, hasFx: (g) => (g.events || []).some((e) => e.t === 'attack' || e.t === 'combo' || (e.t === 'play' && CD.CARD_MAP[e.id] && CD.CARD_MAP[e.id].fx.some((f) => ['dmg', 'destroy', 'face', 'aoe', 'buff', 'heal', 'selfDmg'].includes(f.t)))) };
 })();
