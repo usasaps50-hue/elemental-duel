@@ -623,3 +623,26 @@ h1, h2, h3 { margin: 0; }
 .card.lg .cost, .card.lg .atk, .card.lg .hp { height: 40px; padding: 0 12px 0 5px; gap: 4px; border-width: 2px; }
 .card.lg .cost b, .card.lg .atk b, .card.lg .hp b { font-size: 24px; }
 .card.lg .cost i, .card.lg .atk i, .card.lg .hp i { width: 28px; height: 28px; font-size: 15px; }
+
+/* ===== 光るカードを軽くする =====
+   背景の位置や影を毎フレーム描き直すアニメは重いので、
+   「光の帯を transform で動かすだけ」にする（GPUで処理されるので軽い） */
+.card.r-SR, .card.r-UR, .card.r-LT, .card.r-AD { animation: none; }
+.card.r-SR::before, .card.r-UR::before, .card.r-LT::before, .card.r-AD::before {
+  background: linear-gradient(105deg, transparent 0%, #ffffff00 35%, #ffffff66 50%, #ffffff00 65%, transparent 100%);
+  background-size: 100% 100%; width: 100%; inset: 0 auto 0 0; transform: translateX(-110%); will-change: transform;
+  animation: shineX 3.2s ease-in-out infinite; }
+@keyframes shineX { 0% { transform: translateX(-110%); } 60%, 100% { transform: translateX(110%); } }
+.card.r-LT::before { animation-duration: 2.6s; background: linear-gradient(105deg, transparent 30%, #fffbe0b0 50%, transparent 70%); }
+.card.r-AD::before { animation-duration: 2.2s; background: linear-gradient(105deg, transparent 30%, #ffffffc0 50%, transparent 70%); }
+/* 光のふち：動かさずに固定 */
+.card.r-UR { box-shadow: 0 0 14px #ff9bf077, 0 4px 14px #0007; }
+.card.r-LT { box-shadow: 0 0 16px #ffd23acc, 0 0 30px #ffc61a55, 0 4px 14px #0007; }
+.card.r-AD { background: linear-gradient(135deg, #ff5f6d 0%, #ffb347 18%, #f2e96b 34%, #5ee6a0 50%, #4fb8ff 66%, #9b6bff 82%, #ff5fc8 100%);
+  box-shadow: 0 0 10px #ff5fc8aa, 0 0 22px #4fb8ff77, 0 4px 14px #0007; }
+.card.r-AD .art { background: radial-gradient(circle at 50% 40%, #ffffff55, #00000055 85%); }
+/* 一覧で小さく並んでいるとき・薄暗いカードは光を止める */
+.card.dim::before, .pick .card::before { animation: none; display: none; }
+@media (prefers-reduced-motion: reduce) { .card::before { animation: none !important; display: none; } }
+/* 手札のコンボ印（⚡）は光の帯と別物なので元に戻す */
+.b-hand .card.combo-hl::before { animation: none; bottom: auto; right: auto; inset: auto; top: 26%; left: 50%; transform: translateX(-50%); background: #1a1a20; will-change: auto; display: grid; }
