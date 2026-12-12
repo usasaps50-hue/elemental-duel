@@ -7,7 +7,7 @@ const S = {
   filter: { el: '', rarity: '', owned: false }, mk: { q: '', el: '', rarity: '', sort: 'new' },
   deck: null, game: null, sel: null, preview: null, result: null, lastSeq: -1, deadline: 0,
   profileName: null, profile: null, friends: null, trades: null, market: null, prices: {}, tc: null,
-  inviteId: null, searchTimer: null, modalClose: null,
+  inviteId: null, searchTimer: null, modalClose: null, lastGameAt: 0, lastSync: 0,
 };
 
 // ================= 共通 =================
@@ -16,16 +16,31 @@ const js = (v) => esc(JSON.stringify(v));
 const fmt = (n) => Number(n).toLocaleString();
 const ago = (t) => { const s = (Date.now() - t) / 1000; if (s < 60) return 'たった今'; if (s < 3600) return Math.floor(s / 60) + '分前'; if (s < 86400) return Math.floor(s / 3600) + '時間前'; return Math.floor(s / 86400) + '日前'; };
 
+// ---- サーバー（Supabase Edge Function）との通信 ----
+const CFG = window.ED_CONFIG;
+const TOKEN_KEY = 'ed_session';
+const getToken = () => localStorage.getItem(TOKEN_KEY) || '';
 async function api(path, body) {
-  const opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-  const r = await fetch(path, opt);
+  const headers = { 'x-session': getToken() };
+  const opt = { headers };
+  if (body !== undefined) { opt.method = 'POST'; headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  let r;
+  try { r = await fetch(CFG.api + path.replace(/^\/api/, ''), opt); }
+  catch (e) { throw new Error('サーバーに接続できません。通信環境を確認してください'); }
   let d = {};
   try { d = await r.json(); } catch (e) {}
   if (!r.ok) {
-    if (r.status === 401 && S.me) { S.me = null; if (S.es) S.es.close(); renderAuth(); }
+    if (r.status === 401 && S.me) { signOut(); }
     throw new Error(d.error || '通信エラーが発生しました');
   }
+  if (d && d.token) localStorage.setItem(TOKEN_KEY, d.token);
   return d;
+}
+function signOut() {
+  localStorage.removeItem(TOKEN_KEY);
+  stopRealtime();
+  S.me = null; S.game = null; S.result = null;
+  renderAuth();
 }
 async function run(fn) { try { return await fn(); } catch (e) { toast(e.message, 'err'); } }
 function setMe(m) { if (m && m.name) { S.me = m; renderChrome(); } }
@@ -104,7 +119,7 @@ function renderAuth(mode = 'login') {
 const NAV = [['home', '🏠', 'ホーム'], ['cards', '🃏', 'カード'], ['shop', '🎁', 'ショップ'], ['market', '🏪', 'マーケット'], ['friends', '👥', 'フレンド']];
 
 function startApp() {
-  connectSSE();
+  connectRealtime();
   app.innerHTML = `<div class="shell"><nav class="side" id="side"></nav><div class="main"><header class="topbar" id="topbar"></header><div id="page"></div></div></div><nav class="bottomnav" id="bnav"></nav><div id="battle-root"></div>`;
   renderChrome();
   A.go(S.page);
@@ -506,12 +521,47 @@ function tickTimer() {
 }
 setInterval(tickTimer, 250);
 
-// ================= リアルタイム =================
-function connectSSE() {
-  if (S.es) S.es.close();
-  const es = new EventSource('/api/events');
-  S.es = es;
-  const on = (name, fn) => es.addEventListener(name, (ev) => fn(JSON.parse(ev.data)));
+// サーバーには常駐タイマーがないので、時間切れやCPUの停止を画面側から知らせる
+let lastTick = 0;
+setInterval(() => {
+  const g = S.game;
+  if (!g || g.result || S.result) return;
+  const now = Date.now();
+  const overdue = now > S.deadline + 1500;
+  const cpuStuck = !g.myTurn && g.opp.cpu && now - S.lastGameAt > 6000;
+  if ((overdue || cpuStuck) && now - lastTick > 4000) { lastTick = now; api('/api/game/tick', {}).catch(() => {}); }
+  // リアルタイム通知が届かなかった場合の保険
+  if (now - S.lastGameAt > 8000 && now - S.lastSync > 8000) { S.lastSync = now; api('/api/game').then(applyGame).catch(() => {}); }
+}, 1000);
+
+// ================= リアルタイム（Supabase Realtime） =================
+let sb = null, channel = null, pingTimer = null;
+function stopRealtime() {
+  if (channel) { sb.removeChannel(channel); channel = null; }
+  clearInterval(pingTimer); pingTimer = null;
+}
+function applyGame(g) {
+  if (!g || !g.id) return;
+  const fresh = g.seq !== S.lastSeq;
+  S.game = g; S.deadline = Date.now() + (g.turnEndsAt - g.now); S.lastGameAt = Date.now();
+  if (fresh) { S.sel = null; S.preview = null; }
+  S.lastSeq = g.seq;
+  renderBattle();
+  if (fresh) animateEvents(g);
+}
+function connectRealtime() {
+  stopRealtime();
+  if (!sb) sb = window.supabase.createClient(CFG.supabaseUrl, CFG.publishableKey, { auth: { persistSession: false } });
+  const handlers = {};
+  const on = (name, fn) => (handlers[name] = fn);
+  channel = sb.channel('ed:' + S.me.chan, { config: { broadcast: { self: false } } });
+  channel.on('broadcast', { event: '*' }, (msg) => { const f = handlers[msg.event]; if (f) f(msg.payload); });
+  channel.subscribe((status) => {
+    // つながった（つなぎ直した）ときは最新の状態を取り直す
+    if (status === 'SUBSCRIBED') syncNow();
+  });
+  // オンライン表示用の合図（30秒ごと）
+  pingTimer = setInterval(() => api('/api/ping', {}).then((r) => { if (r.gameId && !S.game) A.resume(); }).catch(() => {}), 30000);
   on('me', (m) => { setMe(m); if (S.page === 'home') renderPage(); });
   on('notify', (d) => {
     toast(d.text, '', d.go);
@@ -520,14 +570,7 @@ function connectSSE() {
     if (S.page === 'market') loadMarket();
   });
   on('presence', () => { if (S.page === 'friends' && S.sub.friends === 'list') loadFriendsData(); });
-  on('game', (g) => {
-    const fresh = g.seq !== S.lastSeq;
-    S.game = g; S.deadline = Date.now() + (g.turnEndsAt - g.now);
-    if (fresh) { S.sel = null; S.preview = null; }
-    S.lastSeq = g.seq;
-    renderBattle();
-    if (fresh) animateEvents(g);
-  });
+  on('game', (g) => { if (!S.result || g.result) applyGame(g); });
   on('match', () => { S.inviteId = null; stopSearching(); S.modalClose = null; closeModal(); S.result = null; });
   on('gameover', (r) => { S.result = r; renderBattle(); });
   on('invite', (d) => {
@@ -538,6 +581,11 @@ function connectSSE() {
   });
   on('invite-cancel', (d) => { if (S.pendingInvite === d.id) { S.pendingInvite = null; closeModal(); toast('招待が取り消されました'); } });
 }
+
+function syncNow() {
+  api('/api/me').then((m) => { setMe(m); if (S.page === 'home') renderPage(); if (m.gameId && !S.result) api('/api/game').then(applyGame).catch(() => {}); }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.me) syncNow(); });
 
 function stopSearching() { clearInterval(S.searchTimer); S.searchTimer = null; }
 
@@ -555,12 +603,12 @@ const A = {
   mkSearch(v) { S.mk.q = v; clearTimeout(mkTimer); mkTimer = setTimeout(loadMarket, 300); },
 
   daily: () => run(async () => { const r = await api('/api/daily', {}); setMe(r.me); renderPage(); toast('🪙100 コインを受け取りました！', 'ok'); }),
-  logout: () => run(async () => { await api('/api/logout', {}); if (S.es) S.es.close(); S.me = null; renderAuth(); }),
+  logout: () => run(async () => { await api('/api/logout', {}).catch(() => {}); signOut(); }),
 
   // --- 対戦 ---
   rank: () => run(async () => {
     const r = await api('/api/match/queue', {});
-    if (!r.queued) return;
+    if (!r.queued) return A.resume();
     const start = Date.now();
     modal(`<div class="searching"><div class="spinner"></div><h3>対戦相手をさがしています…</h3><p class="muted" id="sr-time">0秒</p>
       <div class="col"><button class="btn block hidden" id="sr-cpu" onclick="A.closeModal();A.cpu()">🤖 待つ間にCPUと対戦</button><button class="btn ghost block" onclick="A.closeModal()">キャンセル</button></div></div>`,
@@ -569,10 +617,12 @@ const A = {
       const s = Math.floor((Date.now() - start) / 1000);
       const t = $('#sr-time'); if (t) t.textContent = s + '秒';
       if (s >= 8) { const b = $('#sr-cpu'); if (b) b.classList.remove('hidden'); }
+      // 待っていることをサーバーに知らせ続ける（15秒ごと）
+      if (s > 0 && s % 15 === 0) api('/api/match/queue', {}).catch(() => {});
     }, 1000);
   }),
-  cpu: () => run(async () => { await api('/api/match/cpu', {}); }),
-  resume: () => run(async () => { const g = await api('/api/game'); S.game = g; S.deadline = Date.now() + (g.turnEndsAt - g.now); S.lastSeq = g.seq; renderBattle(); }),
+  cpu: () => run(async () => { await api('/api/match/cpu', {}); await A.resume(); }),
+  resume: () => run(async () => { S.result = null; S.lastSeq = -1; applyGame(await api('/api/game')); }),
   invite: (name) => run(async () => {
     const r = await api('/api/match/invite', { name });
     S.inviteId = r.id;
@@ -581,7 +631,7 @@ const A = {
       { onClose: () => { if (S.inviteId) api('/api/match/invite-cancel', { id: S.inviteId }).catch(() => {}); S.inviteId = null; } });
     setTimeout(() => { if (S.inviteId === r.id) { S.inviteId = null; S.modalClose = null; closeModal(); toast('招待の期限が切れました'); } }, 60000);
   }),
-  respondInvite: (id, accept) => { S.pendingInvite = null; closeModal(); run(() => api('/api/match/respond', { id, accept })); },
+  respondInvite: (id, accept) => { S.pendingInvite = null; closeModal(); run(async () => { const r = await api('/api/match/respond', { id, accept }); if (r.gameId) A.resume(); }); },
 
   tapHand(uid) {
     const g = S.game; if (!g || S.result) return;
@@ -817,7 +867,9 @@ const A = {
       const wantDeck = t && Object.keys(t.want.cards).some((cid) => S.me.deck.filter((x) => x === cid).length > (S.me.cards[cid] || 0) - t.want.cards[cid]);
       if (wantDeck && !confirm('出すカードの一部がデッキから外れます。承認しますか？')) return;
     }
-    setMe(await api('/api/trades/respond', { id, accept }));
+    const r = await api('/api/trades/respond', { id, accept });
+    if (r.failed) { setMe(r.me); renderPage(); return toast(r.failed, 'err'); }
+    setMe(r);
     S.deck = null; toast(accept ? 'トレードが成立しました！' : 'トレードを断りました', accept ? 'ok' : ''); renderPage();
   }),
   cancelTrade: (id) => run(async () => { await api('/api/trades/cancel', { id }); toast('トレードを取り消しました'); renderPage(); }),
@@ -835,11 +887,13 @@ window.addEventListener('popstate', (e) => {
 });
 
 (async function boot() {
+  if (!getToken()) return renderAuth();
   try {
     S.me = await api('/api/me');
     const h = location.hash.slice(1);
     if (['home', 'cards', 'shop', 'market', 'friends'].includes(h)) S.page = h;
     history.replaceState({ page: S.page }, '', '#' + S.page);
     startApp();
+    if (S.me.gameId) A.resume();
   } catch (e) { renderAuth(); }
 })();

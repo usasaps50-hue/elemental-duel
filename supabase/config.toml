@@ -1,0 +1,4 @@
+project_id = "elemental-duel"
+
+[functions.api]
+verify_jwt = false

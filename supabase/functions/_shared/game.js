@@ -1,8 +1,8 @@
 // 対戦エンジン（サーバー側で全ルールを判定する）
-const { CARD_MAP, RULES } = require('./shared/cards');
+import './cards.js';
+const { CARD_MAP, RULES } = globalThis.CardData;
 
-let uidSeq = 1;
-const newUid = () => 'c' + (uidSeq++).toString(36);
+const newUid = () => 'c' + crypto.randomUUID().replace(/-/g, '').slice(0, 10);
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -20,7 +20,7 @@ class Game {
     this.mode = mode; // rank | friend | cpu
     this.players = [a, b].map((p) => ({
       userId: p.userId, name: p.name, avatar: p.avatar, title: p.title, cpu: !!p.cpu, rating: p.rating || 0,
-      hp: RULES.MAX_HP, mana: 0, maxMana: 0, fatigue: 0,
+      hp: RULES.MAX_HP, mana: 0, maxMana: 0, fatigue: 0, timeouts: 0,
       deck: shuffle(p.deck.map((id) => ({ uid: newUid(), id }))),
       hand: [], field: [],
     }));
@@ -34,6 +34,9 @@ class Game {
     this.startedAt = Date.now();
     this.turnEndsAt = 0;
   }
+
+  // データベースに保存した状態から復元する
+  static from(state) { return Object.assign(Object.create(Game.prototype), state); }
 
   start() {
     const first = this.turn;
@@ -143,6 +146,7 @@ class Game {
   play(pi, uid, target) {
     this.assertTurn(pi);
     this.events = [];
+    this.players[pi].timeouts = 0;
     const p = this.players[pi];
     const idx = p.hand.findIndex((c) => c.uid === uid);
     if (idx < 0) throw new GameError('そのカードは手札にありません');
@@ -201,6 +205,7 @@ class Game {
   attack(pi, attackerUid, target) {
     this.assertTurn(pi);
     this.events = [];
+    this.players[pi].timeouts = 0;
     const p = this.players[pi], op = 1 - pi, o = this.players[op];
     const a = p.field.find((u) => u.uid === attackerUid);
     if (!a) throw new GameError('攻撃するユニットを選んでください');
@@ -227,9 +232,15 @@ class Game {
     this.checkWin();
   }
 
-  endTurn(pi) {
+  endTurn(pi, timeout) {
     this.assertTurn(pi);
     this.events = [];
+    const p = this.players[pi];
+    if (timeout) {
+      p.timeouts = (p.timeouts || 0) + 1;
+      if (p.timeouts >= 3 && !p.cpu) { this.surrender(pi); this.endReason = `${p.name} が3ターン操作しなかったため終了`; return; }
+      this.addLog(`${p.name} は時間切れ`);
+    } else p.timeouts = 0;
     this.addLog(`${this.players[pi].name} のターン終了`);
     this.players[pi].field.forEach((u) => (u.canAttack = false));
     this.turn = 1 - pi;
@@ -327,4 +338,4 @@ function makeCpuDeck() {
   return deck;
 }
 
-module.exports = { Game, GameError, cpuNextAction, makeCpuDeck };
+export { Game, GameError, cpuNextAction, makeCpuDeck };

@@ -1,21 +1,12 @@
 # ⚔️ エレメンタル・デュエル
 
 スマホでもPCでも遊べる、オンライン対戦カードゲームです。
-外部ライブラリ不要（Node.js だけで動きます）。
 
-## 起動のしかた
+## ▶ 遊ぶ
 
-```bash
-cd ~/Desktop/カードゲーム
-npm start
-```
+**https://usasaps50-hue.github.io/elemental-duel/**
 
-起動するとターミナルにURLが出ます。
-
-- **このPCで遊ぶ** → `http://localhost:3000`
-- **スマホで遊ぶ（同じWi-Fi）** → ターミナルに出る `http://192.168.x.x:3000` をスマホのブラウザで開く
-
-スマホでは「ホーム画面に追加」するとアプリのように全画面で遊べます。
+アカウントを作るだけですぐ遊べます（スマホは「ホーム画面に追加」でアプリのように使えます）。
 
 ## 機能
 
@@ -33,33 +24,38 @@ npm start
 | デッキ編集 | 20枚・同じカード2枚まで（URは1枚）。「おまかせ」で自動作成も |
 | 称号 | 勝利数・レベル・図鑑・売買・トレード・フレンド数などで解放（全13種） |
 
-## ゲームのルール
+## ルール
 
 - 相手リーダーのHP（25）を0にしたら勝ち
 - マナは毎ターン1ずつ増える（最大10）
 - 手札をタップ → もう一度タップ（または「使う」）でプレイ
 - 緑に光るユニットをタップ → 赤く光る相手をタップで攻撃
 - ⚡速攻：出したターンに攻撃できる / 🛡守護：先に倒さないとほかを攻撃できない / ✨聖盾：1回だけダメージ無効
-- 1ターン75秒。時間切れで自動的にターン終了
-- 接続が60秒切れると負けになります
+- 1ターン75秒。3ターン続けて時間切れになると負け
 
-## インターネット越しに遊ぶには
+## しくみ
 
-GitHub + Supabase + Google Cloud Run で公開できます。手順は **[DEPLOY.md](DEPLOY.md)** を見てください。
+```
+GitHub Pages（画面）  ──HTTPS──▶  Supabase Edge Function「api」（ルール判定・保存）
+        ▲                                   │
+        └──── Supabase Realtime（通知・対戦の更新） ◀─┘
+                                     Supabase Postgres（セーブデータ）
+```
 
-- 環境変数 `SUPABASE_URL` と `SUPABASE_SERVICE_KEY` があるとセーブデータを Supabase に保存します
-- ないときはこれまでどおり `data/db.json` に保存します（PCで遊ぶとき）
+- 対戦・トレード・マーケットの判定はすべてサーバー側（Edge Function）で行うので、画面を改造してもズルはできません
+- セーブデータのテーブルは公開キーから読み書きできないよう、行レベルセキュリティで守られています
 
 ## ファイル構成
 
 ```
-server.js        サーバー（ログイン・対戦・トレード・マーケット・フレンド）
-game.js          対戦ルールとCPUの思考
-shared/cards.js  カード40種のデータ・称号・ルール（サーバーと画面で共通）
-public/          画面（index.html / style.css / app.js）
-data/db.json     セーブデータ（PCで動かすとき。自動で作られます）
-supabase/        Supabase のテーブル作成SQL
-Dockerfile       Cloud Run 用の設定
+public/                         画面（index.html / style.css / app.js / config.js）
+supabase/functions/api/         サーバー処理（Edge Function）
+supabase/functions/_shared/     カード40種のデータ（cards.js）と対戦エンジン（game.js）
+.github/workflows/pages.yml     main に push すると GitHub Pages に自動公開
 ```
 
-カードを追加・調整したいときは `shared/cards.js` を編集してください。
+## 更新のしかた
+
+- **画面を変えたとき**：`git push` するだけで GitHub Pages に反映されます
+- **サーバー処理・カードを変えたとき**：`npm run deploy:api`（Supabase CLI へのログインが必要）
+- **画面だけ手元で確認**：`npm run preview` → http://localhost:5173

@@ -1,10 +1,10 @@
 {
   "name": "elemental-duel",
-  "version": "1.0.0",
-  "description": "スマホ・PC対応のオンライン対戦カードゲーム",
-  "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" },
-  "license": "UNLICENSED",
-  "private": true
+  "version": "2.0.0",
+  "description": "スマホ・PC対応のオンライン対戦カードゲーム（GitHub Pages + Supabase）",
+  "private": true,
+  "scripts": {
+    "deploy:api": "npx supabase functions deploy api --project-ref esgmrogbwjxzsonoflgp --no-verify-jwt --use-api",
+    "preview": "node scripts/preview.mjs"
+  }
 }
