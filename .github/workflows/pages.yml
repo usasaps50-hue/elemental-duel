@@ -25,6 +25,9 @@ jobs:
           cp -r public/* _site/
           cp supabase/functions/_shared/cards.js _site/cards.js
           touch _site/.nojekyll
+          # 公開のたびにCSS/JSのURLを変えて、ブラウザに古いファイルを使わせない
+          V=${GITHUB_SHA::8}
+          sed -i -E "s#(href|src)=\"([a-z]+\.(css|js))\"#\1=\"\2?v=$V\"#g" _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
