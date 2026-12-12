@@ -13,6 +13,8 @@
     R:  { name: 'レア', rate: 22, order: 1 },
     SR: { name: 'スーパーレア', rate: 7, order: 2 },
     UR: { name: 'ウルトラレア', rate: 1, order: 3 },
+    LT: { name: '限定', rate: 0, order: 4, custom: true },
+    AD: { name: 'アドミン', rate: 0, order: 5, custom: true },
   };
 
   const KEYWORDS = {
@@ -82,6 +84,33 @@
 
   const CARD_MAP = {};
   CARDS.forEach((c) => (CARD_MAP[c.id] = c));
+  const BASE_COUNT = CARDS.length;
+
+  // ---- 管理者が作ったカード（限定 / アドミン） ----
+  const CUSTOM_LIMITS = { name: 12, emoji: 8, cost: [0, 10], atk: [0, 20], hp: [1, 30] };
+  // 入力をチェックして、正しいカードの形にする。おかしければ文字列（エラー文）を返す
+  function normalizeCustom(o) {
+    if (!o || typeof o !== 'object') return '不正なカードです';
+    const name = String(o.name || '').trim(), emoji = String(o.emoji || '').trim();
+    if (!name || [...name].length > CUSTOM_LIMITS.name) return `名前は1〜${CUSTOM_LIMITS.name}文字にしてください`;
+    if (!emoji || [...emoji].length > CUSTOM_LIMITS.emoji) return '絵文字を入れてください';
+    if (!ELEMENTS[o.el]) return '属性を選んでください';
+    if (o.rarity !== 'LT' && o.rarity !== 'AD') return '種類を選んでください';
+    const num = (v, [a, b], label) => { const n = Number(v); return Number.isInteger(n) && n >= a && n <= b ? n : `${label}は${a}〜${b}にしてください`; };
+    const cost = num(o.cost, CUSTOM_LIMITS.cost, 'マナ'), atk = num(o.atk, CUSTOM_LIMITS.atk, '攻撃力'), hp = num(o.hp, CUSTOM_LIMITS.hp, '体力');
+    for (const v of [cost, atk, hp]) if (typeof v === 'string') return v;
+    const kw = Array.isArray(o.kw) ? [...new Set(o.kw.filter((k) => KEYWORDS[k]))] : [];
+    return { id: o.id, name, el: o.el, rarity: o.rarity, type: 'unit', cost, atk, hp, emoji, kw, fx: [], target: null, custom: true };
+  }
+  // カード一覧に追加（同じIDなら上書き）
+  function registerCustom(list) {
+    for (const raw of list || []) {
+      const c = normalizeCustom(raw);
+      if (typeof c === 'string' || !/^x[0-9a-z]{4,16}$/.test(String(c.id))) continue;
+      if (CARD_MAP[c.id]) Object.assign(CARD_MAP[c.id], c);
+      else { CARDS.push(c); CARD_MAP[c.id] = c; }
+    }
+  }
 
   function fxText(f) {
     switch (f.t) {
@@ -179,7 +208,7 @@
     },
   };
 
-  function maxCopies(card) { return card.rarity === 'UR' ? 1 : 2; }
+  function maxCopies(card) { return card.rarity === 'UR' || card.rarity === 'AD' ? 1 : 2; }
 
   // デッキの検証。collection は {cardId: 枚数}
   function validateDeck(deck, collection) {
@@ -223,7 +252,7 @@
     return { level, cur: rest, need: 100 + 50 * (level - 1) };
   }
 
-  const api = { ELEMENTS, RARITY, KEYWORDS, TARGETS, CARDS, CARD_MAP, COMBOS, COMBO_MAP, comboSize, comboText, comboPick, comboProgress, RULES, TITLES, TITLE_MAP, AVATARS, describe, maxCopies, validateDeck, levelInfo };
+  const api = { BASE_COUNT, CUSTOM_LIMITS, normalizeCustom, registerCustom, ELEMENTS, RARITY, KEYWORDS, TARGETS, CARDS, CARD_MAP, COMBOS, COMBO_MAP, comboSize, comboText, comboPick, comboProgress, RULES, TITLES, TITLE_MAP, AVATARS, describe, maxCopies, validateDeck, levelInfo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CardData = api;
 })(typeof window !== 'undefined' ? window : globalThis);

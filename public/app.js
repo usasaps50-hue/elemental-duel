@@ -43,7 +43,13 @@ function signOut() {
   renderAuth();
 }
 async function run(fn) { try { return await fn(); } catch (e) { toast(e.message, 'err'); } }
-function setMe(m) { if (m && m.name) { S.me = m; renderChrome(); } }
+function regCards(m) { if (m && m.customCards) CD.registerCustom(m.customCards); return m; }
+function setMe(m) { if (m && m.name) { S.me = regCards(m); renderChrome(); } }
+// 知らないカード（あとから作られた限定カードなど）が出てきたら取り寄せる
+async function ensureCards(ids) {
+  if (ids.every((id) => !id || CD.CARD_MAP[id])) return;
+  try { CD.registerCustom((await api('/api/cards/custom')).cards); } catch (e) { /* */ }
+}
 
 function toast(text, kind = '', go) {
   const el = document.createElement('div');
@@ -112,7 +118,7 @@ function renderAuth(mode = 'login') {
     </div></div></div>`;
   const submit = () => run(async () => {
     const me = await api('/api/' + mode, { name: $('#au-name').value.trim(), pass: $('#au-pass').value });
-    S.me = me; startApp();
+    S.me = regCards(me); startApp();
     if (mode === 'register') toast('ようこそ！まずはCPU対戦で遊んでみよう', 'ok');
   });
   $('#au-go').onclick = submit;
@@ -133,7 +139,7 @@ function renderChrome() {
   if (!$('#side') || !S.me) return;
   const c = S.me.counts;
   const badge = (id) => { const n = id === 'friends' ? c.friendReq + c.trades : 0; return n ? `<span class="badge">${n}</span>` : ''; };
-  const nav = NAV.map(([id, ic, label]) => `<button class="navbtn ${S.page === id ? 'on' : ''}" onclick="A.go('${id}')"><span class="ic">${ic}</span>${label}${badge(id)}</button>`).join('');
+  const nav = (S.me.admin ? [...NAV, ['admin', '🛠', '管理']] : NAV).map(([id, ic, label]) => `<button class="navbtn ${S.page === id ? 'on' : ''}" onclick="A.go('${id}')"><span class="ic">${ic}</span>${label}${badge(id)}</button>`).join('');
   $('#side').innerHTML = `<div class="logo">⚔️ エレメンタル・デュエル</div>${nav}
     <div class="grow"></div><button class="navbtn ${S.page === 'profile' && S.profileName === S.me.name ? 'on' : ''}" onclick="A.profile()"><span class="ic">${S.me.avatar}</span>プロフィール</button>`;
   $('#bnav').innerHTML = nav;
@@ -145,7 +151,7 @@ function renderChrome() {
 function renderPage() {
   const el = $('#page');
   if (!el) return;
-  const P = { home: pageHome, cards: pageCards, shop: pageShop, market: pageMarket, friends: pageFriends, profile: pageProfile };
+  const P = { home: pageHome, cards: pageCards, shop: pageShop, market: pageMarket, friends: pageFriends, profile: pageProfile, admin: () => Admin.page() };
   el.innerHTML = (P[S.page] || pageHome)();
   if (S.page === 'market') loadMarket();
   setTimeout(Tut.flow, 0);
@@ -200,16 +206,17 @@ function pageHome() {
 // ================= カード（コレクション／デッキ） =================
 function pageCards() {
   const sub = S.sub.cards;
-  const owned = Object.keys(S.me.cards).length;
+  const owned = CD.CARDS.slice(0, CD.BASE_COUNT).filter((c) => S.me.cards[c.id]).length;
   return `<div class="page">
-    <div class="row"><h1 class="page-title grow">カード</h1><span class="muted small">図鑑 ${owned}/${CD.CARDS.length}</span></div>
+    <div class="row"><h1 class="page-title grow">カード</h1><span class="muted small">図鑑 ${owned}/${CD.BASE_COUNT}</span></div>
     <div class="tabs"><button class="tab ${sub === 'collection' ? 'on' : ''}" onclick="A.sub('cards','collection')">📚 コレクション</button><button class="tab ${sub === 'deck' ? 'on' : ''}" onclick="A.sub('cards','deck')">🗂 デッキ編集</button></div>
     ${sub === 'collection' ? collectionHTML() : deckHTML()}</div>`;
 }
 
 function collectionHTML() {
   const f = S.filter;
-  const list = CD.CARDS.filter((c) => matchF(c, f) && (!f.owned || S.me.cards[c.id]));
+  const list = CD.CARDS.filter((c) => matchF(c, f) && ((!f.owned && !c.custom) || S.me.cards[c.id]))
+    .sort((a, b) => (!!b.custom - !!a.custom));
   return `${LEGEND}${filterBar(f, 'filter')}
     <div class="cardgrid">${list.map((c) => { const n = S.me.cards[c.id] || 0; return cardHTML(c.id, { count: n, cls: 'clickable ' + (n ? '' : 'dim'), attrs: `onclick="A.cardDetail('${c.id}')"` }); }).join('')}</div>
     ${list.length ? '' : '<div class="empty">該当するカードがありません</div>'}`;
@@ -580,6 +587,7 @@ function applyGame(g) {
   fxQueue = fxQueue.then(() => applyGameNow(g)).catch(() => {});
 }
 async function applyGameNow(g) {
+  await ensureCards([...(g.me ? g.me.hand.map((c) => c.id) : []), ...(g.me ? g.me.field.map((u) => u.id) : []), ...(g.opp ? g.opp.field.map((u) => u.id) : []), ...(g.events || []).map((e) => e.id)]);
   if (S.game && g.seq < S.lastSeq && g.id === S.game.id) return; // 古い更新は捨てる
   const fresh = g.seq !== S.lastSeq;
   // 演出は「今の画面」の上で再生する（倒されるユニットもまだ画面にある）
@@ -941,9 +949,9 @@ window.addEventListener('popstate', (e) => {
 (async function boot() {
   if (!getToken()) return renderAuth();
   try {
-    S.me = await api('/api/me');
+    S.me = regCards(await api('/api/me'));
     const h = location.hash.slice(1);
-    if (['home', 'cards', 'shop', 'market', 'friends'].includes(h)) S.page = h;
+    if (['home', 'cards', 'shop', 'market', 'friends', 'admin'].includes(h)) S.page = h;
     history.replaceState({ page: S.page }, '', '#' + S.page);
     startApp();
     if (S.me.gameId) A.resume();

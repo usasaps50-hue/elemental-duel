@@ -31,8 +31,9 @@ create table if not exists ed_invites (id text primary key, from_id text not nul
   created_at timestamptz not null default now());
 create table if not exists ed_attempts (key text not null, at timestamptz not null default now());
 create index if not exists ed_attempts_key on ed_attempts(key, at);
+create table if not exists ed_cards (id text primary key, data jsonb not null, created_by text, created_at timestamptz not null default now());
 do $$ declare t text; begin
-  foreach t in array array['ed_users','ed_sessions','ed_market','ed_trades','ed_games','ed_queue','ed_invites','ed_attempts'] loop
+  foreach t in array array['ed_users','ed_sessions','ed_market','ed_trades','ed_games','ed_queue','ed_invites','ed_attempts','ed_cards'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
@@ -42,6 +43,14 @@ let ready = null;
 function migrate() {
   if (!ready) ready = sql.begin(async (t) => { await t`select pg_advisory_xact_lock(81723)`; await t.unsafe(SCHEMA); }).catch((e) => { ready = null; throw e; });
   return ready;
+}
+
+// ================= 管理者が作ったカード =================
+let customList = [];
+async function loadCustom(t) {
+  const r = await t`select data from ed_cards order by created_at`;
+  customList = r.map((x) => x.data);
+  CD.registerCustom(customList);
 }
 
 // ================= 共通 =================
@@ -99,7 +108,7 @@ function unlockedTitles(u) {
   const uniq = uniqueCount(u);
   const ok = {
     rookie: true, win1: u.wins >= 1, win10: u.wins >= 10, win50: u.wins >= 50, level5: lv >= 5, level10: lv >= 10,
-    collector: uniq >= 20, complete: uniq >= CD.CARDS.length, lucky: u.stats.everUR, merchant: u.stats.sales >= 3,
+    collector: uniq >= 20, complete: CD.CARDS.slice(0, CD.BASE_COUNT).every((c) => u.cards[c.id]), lucky: u.stats.everUR, merchant: u.stats.sales >= 3,
     trader: u.stats.trades >= 3, social: u.friends.length >= 5, rate1200: u.rating >= 1200,
   };
   return CD.TITLES.filter((x) => ok[x.id]).map((x) => x.id);
@@ -112,7 +121,7 @@ function publicProfile(u, viewer) {
   return {
     name: u.name, avatar: u.avatar, bio: u.bio, title: u.title, titleName: (CD.TITLE_MAP[u.title] || {}).name,
     level: lv.level, xp: lv.cur, xpNeed: lv.need, wins: u.wins, losses: u.losses, rating: u.rating,
-    favorites: u.favorites, collection: uniqueCount(u), collectionTotal: CD.CARDS.length, titles: unlockedTitles(u),
+    favorites: u.favorites, collection: CD.CARDS.slice(0, CD.BASE_COUNT).filter((c) => u.cards[c.id]).length, collectionTotal: CD.BASE_COUNT, titles: unlockedTitles(u),
     history: u.history.slice(0, 8), online: viewer && viewer.id === u.id ? true : isOnline(u), inGame: !!u.gameId,
     friendCount: u.friends.length, createdAt: u.createdAt, isFriend: friend, isMe: viewer ? viewer.id === u.id : false,
     cards: friend ? u.cards : undefined,
@@ -124,7 +133,7 @@ async function meView(t, u) {
     ...publicProfile(u, u), id: u.id, chan: u.chan, coins: u.coins, cards: u.cards, deck: u.deck,
     dailyAvailable: u.lastDaily !== today(), xpTotal: u.xp,
     counts: { friendReq: u.reqIn.length, trades: tr[0].n }, gameId: u.gameId || null,
-    tut: u.tut || 'start', tutPack: !!u.tutPack,
+    tut: u.tut || 'start', tutPack: !!u.tutPack, admin: !!u.admin, customCards: customList,
   };
 }
 
@@ -297,6 +306,11 @@ on('POST', '/register', async ({ t, req, body }) => {
   if ((await t`select 1 from ed_users where name_lower = ${name.toLowerCase()}`).length) fail('その名前はすでに使われています');
   const salt = randHex(16);
   const u = newUser(name, salt, await hashPass(pass, salt));
+  // 「admin」という名前で最初に登録した人だけが管理者になる
+  if (name.toLowerCase() === 'admin') {
+    await t`select pg_advisory_xact_lock(81724)`;
+    if (!(await t`select 1 from ed_users where data->>'admin' = 'true'`).length) u.admin = true;
+  }
   await t`insert into ed_users (id, name_lower, data) values (${u.id}, ${name.toLowerCase()}, ${t.json(u)})`;
   return { ...(await meView(t, u)), token: await newSession(t, u) };
 }, false);
@@ -312,6 +326,38 @@ on('POST', '/login', async ({ t, req, body }) => {
 on('POST', '/logout', async ({ t, token }) => { await t`delete from ed_sessions where token = ${token}`; return { ok: true }; });
 on('GET', '/me', async ({ t, user }) => meView(t, user));
 on('POST', '/ping', async ({ user }) => ({ ok: true, gameId: user.gameId || null }));
+
+// ================= 管理者 =================
+const needAdmin = (u) => { if (!u.admin) fail('管理者だけが使えます', 403); };
+on('GET', '/cards/custom', async () => ({ cards: customList }), false);
+on('POST', '/admin/card', async ({ t, user, body }) => {
+  needAdmin(user);
+  const old = body.id ? customList.find((c) => c.id === body.id) : null;
+  if (body.id && !old) fail('カードが見つかりません');
+  const c = CD.normalizeCustom({ ...body, id: old ? old.id : 'x' + randHex(5) });
+  if (typeof c === 'string') fail(c);
+  if (old) await t`update ed_cards set data = ${t.json(c)} where id = ${c.id}`;
+  else await t`insert into ed_cards (id, data, created_by) values (${c.id}, ${t.json(c)}, ${user.id})`;
+  await loadCustom(t);
+  return { card: c, cards: customList };
+});
+on('POST', '/admin/give', async ({ t, user, body }) => {
+  needAdmin(user);
+  const c = CD.CARD_MAP[body.cardId];
+  if (!c) fail('カードが見つかりません');
+  const n = int(body.count, 1, 99);
+  if (!n) fail('枚数は1〜99にしてください');
+  const target = body.name ? await userByName(t, body.name, true) : null;
+  if (!target) fail('そのプレイヤーは見つかりません');
+  const to = target.id === user.id ? user : target;
+  addCards(to, c.id, n);
+  await putUser(t, to);
+  if (to.id !== user.id) {
+    await notify(t, to.id, `🎁 運営から「${c.name}」が${n}枚届きました！`, { kind: 'gift' });
+    await refresh(t, to.id);
+  }
+  return { ok: true, to: to.name, me: await meView(t, user) };
+});
 
 on('POST', '/daily', async ({ t, user }) => {
   if (user.lastDaily === today()) fail('今日のボーナスは受け取り済みです');
@@ -709,6 +755,7 @@ Deno.serve(async (req) => {
             if (r[0]) { user = r[0].data; user._seen = Date.now(); }
           }
           if (route.auth && !user) fail('ログインしてください', 401);
+          await loadCustom(t);
           return route.fn({ t, req, body, user, token, query });
         });
         return json(200, out);

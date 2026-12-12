@@ -580,3 +580,46 @@ h1, h2, h3 { margin: 0; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--sub); margin: -4px 0 10px; }
 .legend span { display: inline-flex; align-items: center; gap: 4px; }
 .legend i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; border: 1.5px solid #ffffffb0; }
+
+/* ===== 限定カード（黄色く光る）・アドミンカード（虹色） ===== */
+.card.r-LT { --c: #ffd23a; --d: #8a5a00; background: linear-gradient(160deg, #fff09a 0%, #ffc61a 40%, #b97800 100%); animation: ltGlow 1.8s ease-in-out infinite; }
+.card.r-LT::after { border-color: #fff6c0; box-shadow: inset 0 0 14px #ffe27a; }
+@keyframes ltGlow { 0%, 100% { box-shadow: 0 0 10px #ffd23a99, 0 4px 14px #0007; } 50% { box-shadow: 0 0 26px #ffe14d, 0 0 48px #ffc61a88, 0 4px 14px #0007; } }
+.card.r-LT::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  background: linear-gradient(115deg, transparent 30%, #ffffffaa 45%, transparent 60%); background-size: 260% 100%; animation: cardShine 2.4s linear infinite; }
+.card.r-LT .nm, .card.r-LT .tx { color: #3a2400; text-shadow: 0 1px 0 #fff8; }
+.card.r-LT .rar { background: linear-gradient(90deg, #ffef8a, #ffb400); color: #3a2400; }
+
+.card.r-AD { --c: #ff6bd6; --d: #6b2bd9; background: linear-gradient(130deg, #ff5f6d, #ffc371, #f9f871, #5ef2a0, #4fc3ff, #a46bff, #ff5fc8, #ff5f6d); background-size: 400% 400%;
+  animation: adFlow 4s linear infinite, adGlow 2.4s linear infinite; }
+.card.r-AD::after { border-color: #ffffffd0; box-shadow: inset 0 0 14px #ffffffaa; }
+.card.r-AD::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  background: linear-gradient(115deg, transparent 30%, #ffffffb0 45%, transparent 60%); background-size: 260% 100%; animation: cardShine 2s linear infinite; }
+.card.r-AD .nm { color: #fff; text-shadow: 0 1px 3px #000c, 0 0 6px #000a; }
+.card.r-AD .tx { color: #fff; text-shadow: 0 1px 2px #000c; }
+.card.r-AD .rar { background: #000a; color: #fff; }
+@keyframes adFlow { from { background-position: 0% 50%; } to { background-position: 400% 50%; } }
+@keyframes adGlow { 0% { box-shadow: 0 0 22px #ff5f6dcc; } 25% { box-shadow: 0 0 22px #f9f871cc; } 50% { box-shadow: 0 0 22px #4fc3ffcc; } 75% { box-shadow: 0 0 22px #a46bffcc; } 100% { box-shadow: 0 0 22px #ff5f6dcc; } }
+.card.dim.r-LT, .card.dim.r-AD { animation: none; }
+
+/* 管理パネル */
+.adm-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.adm-kind { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: var(--bg2); border: 2px solid var(--line); text-align: left; }
+.adm-kind span { font-size: 11px; color: var(--sub); }
+.adm-kind.k-LT.on { border-color: #ffd23a; box-shadow: 0 0 16px #ffd23a77; background: #ffd23a1a; }
+.adm-kind.k-AD.on { border-color: transparent; background: linear-gradient(var(--bg2), var(--bg2)) padding-box, linear-gradient(90deg, #ff5f6d, #f9f871, #5ef2a0, #4fc3ff, #a46bff) border-box; box-shadow: 0 0 16px #a46bff77; }
+.adm-emoji { font-size: 26px; text-align: center; padding: 6px; }
+.adm-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.adm-num { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--sub); }
+.adm-step { display: flex; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.adm-step button { width: 30px; height: 40px; font-size: 18px; font-weight: 900; flex: none; }
+.adm-step button:active { background: #ffffff14; }
+.adm-step input { border: 0; background: none; padding: 0; text-align: center; font-size: 18px; font-weight: 900; min-width: 0; -moz-appearance: textfield; }
+.adm-step input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.adm-prev { padding: 14px 0; min-height: 320px; display: grid; place-items: center; }
+.adm-h { font-size: 17px; margin: 22px 0 12px; }
+.btn.rainbow { background: linear-gradient(90deg, #ff5f6d, #ffc371, #5ef2a0, #4fc3ff, #a46bff); background-size: 200% 100%; color: #1a0f2e; animation: adFlow 3s linear infinite; }
+/* 大きいカードでは数字の札が大きくなりすぎないように */
+.card.lg .cost, .card.lg .atk, .card.lg .hp { height: 40px; padding: 0 12px 0 5px; gap: 4px; border-width: 2px; }
+.card.lg .cost b, .card.lg .atk b, .card.lg .hp b { font-size: 24px; }
+.card.lg .cost i, .card.lg .atk i, .card.lg .hp i { width: 28px; height: 28px; font-size: 15px; }
