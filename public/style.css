@@ -546,3 +546,37 @@ h1, h2, h3 { margin: 0; }
 .card .elm { position: absolute; left: calc(var(--w) * .03); bottom: calc(var(--w) * .03); font-size: calc(var(--w) * .1); line-height: 1; padding: calc(var(--w) * .02); border-radius: 50%; background: #000a; }
 .cardgrid .card .elm { font-size: 11px; padding: 2px; }
 .card.r-N .rar { background: #3a3d46; } .card.r-R .rar { background: #1d4ed8; } .card.r-SR .rar { background: #b7791f; } .card.r-UR .rar { background: linear-gradient(90deg, #ff5fc8, #8b5cf6); }
+
+/* ===== カードの数値（マナ・攻撃力・体力）：アイコン付きの札 ===== */
+.card .cost, .card .atk, .card .hp { display: flex; align-items: center; justify-content: center; gap: calc(var(--w) * .015); width: auto; min-width: 0;
+  height: calc(var(--w) * .25); padding: 0 calc(var(--w) * .05) 0 calc(var(--w) * .03); border-radius: 999px; font-weight: 900; line-height: 1;
+  border: calc(var(--w) * .012) solid #ffffffb0; box-shadow: 0 2px 6px #000a; text-shadow: 0 1px 2px #0009; }
+.card .cost i, .card .atk i, .card .hp i { font-style: normal; font-size: calc(var(--w) * .1); filter: drop-shadow(0 1px 1px #0008); }
+.card .cost b, .card .atk b, .card .hp b { font-size: calc(var(--w) * .17); }
+.card .cost { background: linear-gradient(180deg, #4fb2ff, #1d4ed8); }
+.card .atk { background: linear-gradient(180deg, #ffa53a, #d9480f); }
+.card .hp { background: linear-gradient(180deg, #ff5c7a, #b4123a); }
+.card .stats { left: calc(var(--w) * .03); right: calc(var(--w) * .03); bottom: calc(var(--w) * .03); }
+/* 上がった数値は緑、減った体力は赤で光らせる */
+.card .atk.up b, .card .hp.up b { color: #8affb5; }
+.card .atk.up, .card .hp.up { border-color: #6bffa5; box-shadow: 0 0 8px #3ddc84, 0 2px 6px #000a; }
+.card .hp.down { background: linear-gradient(180deg, #5a0a1c, #2a0008); border-color: #ff4d6d; }
+.card .hp.down b { color: #ff8095; }
+.card .atk.down b { color: #ffd0a0; }
+.unit.hurt .hp { background: linear-gradient(180deg, #5a0a1c, #2a0008) !important; }
+/* 一覧（幅が%のとき）は固定サイズ */
+.cardgrid .card .cost, .cardgrid .card .atk, .cardgrid .card .hp { width: auto; min-width: 0; height: 24px; padding: 0 7px 0 4px; gap: 2px; border-radius: 999px; border-width: 1.5px; }
+.cardgrid .card .cost i, .cardgrid .card .atk i, .cardgrid .card .hp i { font-size: 10px; }
+.cardgrid .card .cost b, .cardgrid .card .atk b, .cardgrid .card .hp b { font-size: 15px; }
+.pick .card .cost, .pick .card .atk, .pick .card .hp { width: auto; min-width: 0; height: 18px; padding: 0 5px 0 3px; gap: 1px; border-radius: 999px; border-width: 1px; }
+.pick .card .cost i, .pick .card .atk i, .pick .card .hp i { font-size: 8px; }
+.pick .card .cost b, .pick .card .atk b, .pick .card .hp b { font-size: 11px; }
+.card .cost i, .card .atk i, .card .hp i { display: grid; place-items: center; width: calc(var(--w) * .17); height: calc(var(--w) * .17); border-radius: 50%; background: #0007; font-size: calc(var(--w) * .095); }
+.card .cost, .card .atk, .card .hp { padding-left: calc(var(--w) * .025); }
+.cardgrid .card .cost i, .cardgrid .card .atk i, .cardgrid .card .hp i { width: 17px; height: 17px; font-size: 10px; }
+.cardgrid .card .cost, .cardgrid .card .atk, .cardgrid .card .hp { padding-left: 3px; }
+.pick .card .cost i, .pick .card .atk i, .pick .card .hp i { width: 12px; height: 12px; font-size: 7px; }
+.pick .card .cost, .pick .card .atk, .pick .card .hp { padding-left: 2px; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--sub); margin: -4px 0 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+.legend i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; border: 1.5px solid #ffffffb0; }

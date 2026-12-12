@@ -64,15 +64,19 @@ function closeModal() {
   if (f) f();
 }
 
+const LEGEND = `<div class="legend"><span><i style="background:linear-gradient(#4fb2ff,#1d4ed8)">💎</i>マナ（出すのに必要）</span><span><i style="background:linear-gradient(#ffa53a,#d9480f)">⚔️</i>攻撃力</span><span><i style="background:linear-gradient(#ff5c7a,#b4123a)">❤️</i>体力</span></div>`;
 function cardHTML(id, o = {}) {
   const c = CD.CARD_MAP[id];
   if (!c) return '';
   const e = CD.ELEMENTS[c.el];
   const atk = o.atk ?? c.atk, hp = o.hp ?? c.hp;
+  // 元の数値より上がった→緑、ダメージを受けている→赤
+  const atkCls = atk > c.atk ? 'up' : atk < c.atk ? 'down' : '';
+  const hpCls = o.maxHp != null && hp < o.maxHp ? 'down' : hp > c.hp ? 'up' : '';
   return `<div class="card r-${c.rarity} ${o.cls || ''}" style="--ec:${e.color};--ed:${e.dark};${o.style || ''}" ${o.attrs || ''}>
-    <div class="cost">${c.cost}</div><div class="rar">${c.rarity}</div>
+    <div class="cost" title="必要なマナ"><i>💎</i><b>${c.cost}</b></div><div class="rar">${c.rarity}</div>
     <div class="art">${c.emoji}<span class="elm">${e.icon}</span></div><div class="nm">${esc(c.name)}</div><div class="tx">${esc(CD.describe(c))}</div>
-    ${c.type === 'unit' ? `<div class="stats"><div class="atk">${atk}</div><div class="hp">${hp}</div></div>` : '<div class="spell">スペル</div>'}
+    ${c.type === 'unit' ? `<div class="stats"><div class="atk ${atkCls}" title="攻撃力"><i>⚔️</i><b>${atk}</b></div><div class="hp ${hpCls}" title="体力"><i>❤️</i><b>${hp}</b></div></div>` : '<div class="spell">スペル</div>'}
     ${o.count != null ? `<div class="cnt">×${o.count}</div>` : ''}${o.isNew ? '<div class="new">NEW</div>' : ''}
   </div>`;
 }
@@ -206,7 +210,7 @@ function pageCards() {
 function collectionHTML() {
   const f = S.filter;
   const list = CD.CARDS.filter((c) => matchF(c, f) && (!f.owned || S.me.cards[c.id]));
-  return `${filterBar(f, 'filter')}
+  return `${LEGEND}${filterBar(f, 'filter')}
     <div class="cardgrid">${list.map((c) => { const n = S.me.cards[c.id] || 0; return cardHTML(c.id, { count: n, cls: 'clickable ' + (n ? '' : 'dim'), attrs: `onclick="A.cardDetail('${c.id}')"` }); }).join('')}</div>
     ${list.length ? '' : '<div class="empty">該当するカードがありません</div>'}`;
 }
@@ -232,6 +236,7 @@ function deckHTML() {
       ${changed ? '<div class="small muted">未保存の変更があります・<a href="#" onclick="A.deckReset();return false" style="color:var(--sub)">元に戻す</a></div>' : '<div class="small muted">デッキのカードをタップで外せます</div>'}
     </div>
     ${Combo.deckPanelHTML()}
+    ${LEGEND}
     ${filterBar(f, 'filter')}
     <div class="cardgrid">${list.map((c) => {
       const left = S.me.cards[c.id] - (cnt[c.id] || 0);
@@ -454,7 +459,7 @@ function renderBattle() {
     if (u.shield) cls.push('shielded');
     if (u.hp < u.maxHp) cls.push('hurt');
     const icons = u.kw.filter((k) => k !== 'shield' || u.shield).map((k) => `<span>${KW[k]}</span>`).join('');
-    return `<div class="${cls.join(' ')}" data-uid="${u.uid}" onclick="event.stopPropagation();A.tapUnit('${u.uid}','${side}')"><div class="kwicons">${icons}</div>${cardHTML(u.id, { atk: u.atk, hp: u.hp })}</div>`;
+    return `<div class="${cls.join(' ')}" data-uid="${u.uid}" onclick="event.stopPropagation();A.tapUnit('${u.uid}','${side}')"><div class="kwicons">${icons}</div>${cardHTML(u.id, { atk: u.atk, hp: u.hp, maxHp: u.maxHp })}</div>`;
   };
   const mana = (p) => `<div><div class="mana">${Array.from({ length: p.maxMana }, (_, i) => `<i class="${i < p.mana ? 'f' : ''}"></i>`).join('')}</div><div class="small" style="font-weight:800;color:#8fd3ff">💎 ${p.mana}/${p.maxMana}</div></div>`;
   const hero = (p, side) => `<div class="b-hero ${side === 'opp' && T.has('hero') ? 'target' : ''}" data-hero="${side}" onclick="event.stopPropagation();A.tapHero('${side}')">
