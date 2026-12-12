@@ -265,8 +265,8 @@ const routes = {};
 const on = (method, p, fn, auth = true) => (routes[method + ' ' + p] = { fn, auth });
 
 async function limit(t, req, key, max, windowSec) {
-  const ip = String(req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
-  const k = key + ':' + ip;
+  const ip = String(req.headers.get('cf-connecting-ip') || req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
+  const k = key + ':v2:' + ip;
   const r = await t`select count(*)::int as n from ed_attempts where key = ${k} and at > now() - make_interval(secs => ${windowSec})`;
   if (r[0].n >= max) fail('試行回数が多すぎます。しばらく待ってからもう一度お試しください', 429);
   await t`insert into ed_attempts (key) values (${k})`;
@@ -279,7 +279,7 @@ async function newSession(t, u) {
 }
 
 on('POST', '/register', async ({ t, req, body }) => {
-  await limit(t, req, 'register', 5, 3600);
+  await limit(t, req, 'register', 20, 3600);
   const { name, pass } = body;
   if (!nameOk(name)) fail('名前は2〜12文字（記号は _ - ー ・ のみ）にしてください');
   if (typeof pass !== 'string' || pass.length < 6 || pass.length > 64) fail('パスワードは6文字以上にしてください');
@@ -291,7 +291,7 @@ on('POST', '/register', async ({ t, req, body }) => {
 }, false);
 
 on('POST', '/login', async ({ t, req, body }) => {
-  await limit(t, req, 'login', 10, 600);
+  await limit(t, req, 'login', 20, 600);
   const u = await userByName(t, body.name);
   if (!u || typeof body.pass !== 'string') fail('名前かパスワードが違います');
   if (!safeEq(await hashPass(body.pass, u.salt), u.pass)) fail('名前かパスワードが違います');
