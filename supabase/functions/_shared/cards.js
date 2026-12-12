@@ -208,7 +208,8 @@
     },
   };
 
-  function maxCopies(card) { return card.rarity === 'UR' || card.rarity === 'AD' ? 1 : 2; }
+  // 同じカードの枚数制限はなし（持っている枚数までならいくつでも入れられる）
+  function maxCopies(card) { return Infinity; }
 
   // デッキの検証。collection は {cardId: 枚数}
   function validateDeck(deck, collection) {

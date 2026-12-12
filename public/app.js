@@ -196,7 +196,7 @@ function pageHome() {
           <div>⚔️ 緑に光るユニットをタップ → 赤く光る相手をタップで攻撃。</div>
           <div>⚡速攻：出したターンに攻撃可 / 🛡守護：先に倒す必要あり / ✨聖盾：1回だけダメージ無効</div>
           <div>🌟 <b>コンボ</b>：手札で役（決まったカードの組み合わせ）を揃えると、右の「COMBO」から発動できる。1ターンに1回・マナ不要</div>
-          <div>⏱ 1ターン${CD.RULES.TURN_SECONDS}秒。デッキは${CD.RULES.DECK_SIZE}枚（同じカード2枚まで・URは1枚）。</div>
+          <div>⏱ 1ターン${CD.RULES.TURN_SECONDS}秒。デッキは${CD.RULES.DECK_SIZE}枚（同じカードは持っている枚数まで何枚でもOK）。</div>
           <button class="btn sm" style="margin-top:4px" onclick="Tut.startBattle()">🦉 練習対戦（チュートリアル）をもう一度</button>
         </div></div>
     </div>

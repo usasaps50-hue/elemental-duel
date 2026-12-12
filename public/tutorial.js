@@ -172,7 +172,7 @@
       if (S.page !== 'cards') return coach({ flow: true, key: 'f-deck-nav', text: '手に入れたカードを<b>デッキに入れよう</b>！<br>「<b>カード</b>」を開いてね。', target: () => navBtn('cards') });
       if (S.sub.cards !== 'deck') return coach({ flow: true, key: 'f-deck-tab', text: 'ここは持っているカードの一覧（図鑑）。<br>「<b>🗂 デッキ編集</b>」を開こう。', target: () => [...document.querySelectorAll('.tab')].find((e) => e.textContent.includes('デッキ')) });
       const changed = S.deck && S.deck.slice().sort().join() !== m.deck.slice().sort().join();
-      if (!changed) return coach({ flow: true, key: 'f-deck-auto', text: '対戦で使う<b>デッキは20枚</b>（同じカードは2枚まで）。<br>「<b>おまかせ</b>」を押すと、<b>レアカードを優先</b>して自動で組んでくれるよ！', target: () => [...document.querySelectorAll('.deckbar .btn')].find((e) => e.textContent.includes('おまかせ')) });
+      if (!changed) return coach({ flow: true, key: 'f-deck-auto', text: '対戦で使う<b>デッキは20枚</b>（同じカードは持っている枚数まで入れられる）。<br>「<b>おまかせ</b>」を押すと、<b>レアカードを優先</b>して自動で組んでくれるよ！', target: () => [...document.querySelectorAll('.deckbar .btn')].find((e) => e.textContent.includes('おまかせ')) });
       return coach({ flow: true, key: 'f-deck-save', text: 'さっき引いた<b>レアカード</b>が入ったね！<br>「<b>保存</b>」を押してデッキを完成させよう。', target: () => [...document.querySelectorAll('.deckbar .btn')].find((e) => e.textContent.includes('保存')) });
     }
   }
