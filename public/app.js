@@ -79,8 +79,8 @@ function cardHTML(id, o = {}) {
   // 元の数値より上がった→緑、ダメージを受けている→赤
   const atkCls = atk > c.atk ? 'up' : atk < c.atk ? 'down' : '';
   const hpCls = o.maxHp != null && hp < o.maxHp ? 'down' : hp > c.hp ? 'up' : '';
-  return `<div class="card r-${c.rarity} ${o.cls || ''}" style="--ec:${e.color};--ed:${e.dark};${o.style || ''}" ${o.attrs || ''}>
-    <div class="cost" title="必要なマナ"><i>💎</i><b>${c.cost}</b></div><div class="rar">${c.rarity}</div>
+  return `<div class="card r-${c.rarity} ${c.foil ? 'foil' : ''} ${o.cls || ''}" style="--ec:${e.color};--ed:${e.dark};${o.style || ''}" ${o.attrs || ''}>
+    <div class="cost" title="必要なマナ"><i>💎</i><b>${c.cost}</b></div><div class="rar">${c.foil ? '✦' : ''}${c.rarity}</div>${c.foil ? '<div class="holo"></div>' : ''}
     <div class="art">${c.emoji}<span class="elm">${e.icon}</span></div><div class="nm">${esc(c.name)}</div><div class="tx">${esc(CD.describe(c))}</div>
     ${c.type === 'unit' ? `<div class="stats"><div class="atk ${atkCls}" title="攻撃力"><i>⚔️</i><b>${atk}</b></div><div class="hp ${hpCls}" title="体力"><i>❤️</i><b>${hp}</b></div></div>` : '<div class="spell">スペル</div>'}
     ${o.count != null ? `<div class="cnt">×${o.count}</div>` : ''}${o.isNew ? '<div class="new">NEW</div>' : ''}
@@ -215,8 +215,10 @@ function pageCards() {
 
 function collectionHTML() {
   const f = S.filter;
-  const list = CD.CARDS.filter((c) => matchF(c, f) && ((!f.owned && !c.custom) || S.me.cards[c.id]))
-    .sort((a, b) => (!!b.custom - !!a.custom));
+  // キラ版・独自カードは持っているときだけ表示。キラ版は元のカードのすぐ後ろに並べる
+  const order = (c) => CD.CARDS.indexOf(CD.CARD_MAP[CD.baseId(c.id)]) * 2 + (c.foil ? 1 : 0) - (c.custom ? 1e6 : 0);
+  const list = CD.CARDS.filter((c) => matchF(c, f) && ((!f.owned && !c.custom && !c.foil) || S.me.cards[c.id]))
+    .sort((a, b) => order(a) - order(b));
   return `${LEGEND}${filterBar(f, 'filter')}
     <div class="cardgrid">${list.map((c) => { const n = S.me.cards[c.id] || 0; return cardHTML(c.id, { count: n, cls: 'clickable ' + (n ? '' : 'dim'), attrs: `onclick="A.cardDetail('${c.id}')"` }); }).join('')}</div>
     ${list.length ? '' : '<div class="empty">該当するカードがありません</div>'}`;
@@ -742,7 +744,7 @@ const A = {
   cardDetail: (id) => run(async () => {
     const c = CD.CARD_MAP[id], e = CD.ELEMENTS[c.el], n = S.me.cards[id] || 0, fav = S.me.favorites.includes(id);
     modal(`<div class="col" style="align-items:center">${cardHTML(id, { cls: 'lg' })}
-      <div class="row wrap" style="justify-content:center"><span class="chip">${e.icon} ${e.name}属性</span><span class="chip">${CD.RARITY[c.rarity].name}</span><span class="chip">${c.type === 'unit' ? 'ユニット' : 'スペル'}</span></div>
+      <div class="row wrap" style="justify-content:center"><span class="chip">${e.icon} ${e.name}属性</span>${c.foil ? '<span class="chip foil-chip">✨ キラ（攻撃力・体力+1）</span>' : ''}<span class="chip">${CD.RARITY[c.rarity].name}</span><span class="chip">${c.type === 'unit' ? 'ユニット' : 'スペル'}</span></div>
       <div class="small" style="white-space:pre-line;text-align:center">${esc(CD.describe(c)) || '特殊能力なし'}</div>
       ${c.kw.map((k) => `<div class="small muted">${CD.KEYWORDS[k].name}：${CD.KEYWORDS[k].desc}</div>`).join('')}
       ${Combo.combosOf(id).map((cb) => `<div class="cbd-tag">⚡ コンボ「${cb.icon} ${esc(cb.name)}」：${cb.cards.map((x) => esc(CD.CARD_MAP[x].name)).join('＋')} → ${esc(CD.comboText(cb))}</div>`).join('')}

@@ -646,3 +646,27 @@ h1, h2, h3 { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .card::before { animation: none !important; display: none; } }
 /* 手札のコンボ印（⚡）は光の帯と別物なので元に戻す */
 .b-hand .card.combo-hl::before { animation: none; bottom: auto; right: auto; inset: auto; top: 26%; left: 50%; transform: translateX(-50%); background: #1a1a20; will-change: auto; display: grid; }
+
+/* ===== キラカード（全カードにある。攻撃力・体力+1） =====
+   重くならないよう、虹のツヤは動かさない層、動くのは光の帯（transform）だけ */
+.card.foil::after { border-color: #ffffffe0; box-shadow: inset 0 0 10px #ffffff88; }
+.card.foil .holo { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; opacity: .55; mix-blend-mode: overlay;
+  background: linear-gradient(125deg, #ff4fd8 0%, #ffe14f 20%, #4fffb0 40%, #4fc8ff 60%, #b44fff 80%, #ff4fd8 100%); }
+.card.foil .holo::after { content: "✦"; position: absolute; right: 8%; top: 40%; font-size: calc(var(--w) * .12); color: #fff; text-shadow: 0 0 6px #fff, 0 0 12px #ffe14f; mix-blend-mode: normal; }
+.card.foil::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 100%; border-radius: inherit; pointer-events: none; z-index: 2;
+  background: linear-gradient(105deg, transparent 30%, #ffffffb0 50%, transparent 70%); transform: translateX(-110%); will-change: transform; animation: shineX 2.8s ease-in-out infinite; }
+.card.foil { box-shadow: 0 0 12px #ffffff66, 0 4px 14px #0007; }
+.card.foil .rar { background: linear-gradient(90deg, #ff4fd8, #4fc8ff); color: #fff; }
+.card.foil .cost, .card.foil .stats, .card.foil .cnt, .card.foil .new, .card.foil .rar { z-index: 3; }
+.cardgrid .card.foil .holo::after { font-size: 12px; }
+.foil-chip { background: linear-gradient(90deg, #ff4fd844, #4fc8ff44); border-color: #ffffff55; }
+.po-rtag.foil { background: linear-gradient(90deg, #ff4fd8, #ffe14f, #4fffb0, #4fc8ff) !important; color: #1a0f2e !important; }
+.po-rtag.foil { background: none !important; -webkit-background-clip: border-box; background-clip: border-box; color: #fff !important; text-shadow: 0 0 10px #ff4fd8, 0 0 18px #4fc8ff, 0 2px 6px #000; filter: none; }
+.card.foil .holo { opacity: .32; }
+.card.foil .art, .card.foil .nm, .card.foil .tx { position: relative; z-index: 2; }
+.card.foil .art { position: relative; }
+/* パック開封の大きいカードも数字の札を大きくしすぎない */
+.po-face .card .cost, .po-face .card .atk, .po-face .card .hp, .po-sum .card .cost { max-height: 44px; }
+.po-face .card .cost, .po-face .card .atk, .po-face .card .hp { height: min(calc(var(--w) * .25), 42px); padding: 0 12px 0 5px; }
+.po-face .card .cost b, .po-face .card .atk b, .po-face .card .hp b { font-size: min(calc(var(--w) * .17), 26px); }
+.po-face .card .cost i, .po-face .card .atk i, .po-face .card .hp i { width: min(calc(var(--w) * .17), 30px); height: min(calc(var(--w) * .17), 30px); font-size: min(calc(var(--w) * .095), 16px); }

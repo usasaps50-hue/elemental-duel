@@ -86,6 +86,17 @@
   CARDS.forEach((c) => (CARD_MAP[c.id] = c));
   const BASE_COUNT = CARDS.length;
 
+  // ---- キラカード：すべてのカードにキラ版がある。ユニットは攻撃力・体力が+1 ----
+  // ID は元のカードの後ろに k を付けたもの（f1 → f1k）
+  const FOIL_RATE = 0.1; // パックで出たカードがキラになる確率
+  function foilOf(c) {
+    const unit = c.type === 'unit';
+    return { ...c, id: c.id + 'k', base: c.id, foil: true, atk: unit ? c.atk + 1 : c.atk, hp: unit ? c.hp + 1 : c.hp, kw: c.kw.slice(), fx: c.fx.slice() };
+  }
+  CARDS.slice(0, BASE_COUNT).forEach((c) => { const f = foilOf(c); CARDS.push(f); CARD_MAP[f.id] = f; });
+  // キラ版でも元のカードIDを返す（コンボ判定などで使う）
+  const baseId = (id) => (CARD_MAP[id] && CARD_MAP[id].base) || id;
+
   // ---- 管理者が作ったカード（限定 / アドミン） ----
   const CUSTOM_LIMITS = { name: 12, emoji: 8, cost: [0, 10], atk: [0, 20], hp: [1, 30] };
   // 入力をチェックして、正しいカードの形にする。おかしければ文字列（エラー文）を返す
@@ -107,8 +118,10 @@
     for (const raw of list || []) {
       const c = normalizeCustom(raw);
       if (typeof c === 'string' || !/^x[0-9a-z]{4,16}$/.test(String(c.id))) continue;
-      if (CARD_MAP[c.id]) Object.assign(CARD_MAP[c.id], c);
-      else { CARDS.push(c); CARD_MAP[c.id] = c; }
+      for (const x of [c, foilOf(c)]) {
+        if (CARD_MAP[x.id]) Object.assign(CARD_MAP[x.id], x);
+        else { CARDS.push(x); CARD_MAP[x.id] = x; }
+      }
     }
   }
 
@@ -167,7 +180,7 @@
     const used = new Set(), out = [];
     if (cb.cards) {
       for (const id of cb.cards) {
-        const c = hand.find((x) => x.id === id && !used.has(x.uid));
+        const c = hand.find((x) => baseId(x.id) === id && !used.has(x.uid));
         if (!c) return null;
         used.add(c.uid); out.push(c.uid);
       }
@@ -186,7 +199,7 @@
     const used = new Set();
     const slots = (cb.cards || cb.elements).map((key) => {
       const c = cb.cards
-        ? hand.find((x) => x.id === key && !used.has(x.uid))
+        ? hand.find((x) => baseId(x.id) === key && !used.has(x.uid))
         : hand.filter((x) => CARD_MAP[x.id].el === key && !used.has(x.uid)).sort((a, b) => CARD_MAP[a.id].cost - CARD_MAP[b.id].cost)[0];
       if (c) used.add(c.uid);
       return { key, uid: c ? c.uid : null };
@@ -253,7 +266,7 @@
     return { level, cur: rest, need: 100 + 50 * (level - 1) };
   }
 
-  const api = { BASE_COUNT, CUSTOM_LIMITS, normalizeCustom, registerCustom, ELEMENTS, RARITY, KEYWORDS, TARGETS, CARDS, CARD_MAP, COMBOS, COMBO_MAP, comboSize, comboText, comboPick, comboProgress, RULES, TITLES, TITLE_MAP, AVATARS, describe, maxCopies, validateDeck, levelInfo };
+  const api = { BASE_COUNT, FOIL_RATE, foilOf, baseId, CUSTOM_LIMITS, normalizeCustom, registerCustom, ELEMENTS, RARITY, KEYWORDS, TARGETS, CARDS, CARD_MAP, COMBOS, COMBO_MAP, comboSize, comboText, comboPick, comboProgress, RULES, TITLES, TITLE_MAP, AVATARS, describe, maxCopies, validateDeck, levelInfo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CardData = api;
 })(typeof window !== 'undefined' ? window : globalThis);

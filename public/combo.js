@@ -117,7 +117,7 @@
       let ownAll = true, inDeck = 0;
       const chips = (cb.cards || cb.elements).map((k) => {
         if (cb.cards) {
-          const c = CD.CARD_MAP[k], have = (own[k] || 0) > 0, ind = (cnt[k] || 0) > 0;
+          const c = CD.CARD_MAP[k], have = (own[k] || 0) + (own[k + 'k'] || 0) > 0, ind = (cnt[k] || 0) + (cnt[k + 'k'] || 0) > 0;
           if (!have) ownAll = false; if (ind) inDeck++;
           return `<span class="cbd-chip ${ind ? 'in' : have ? 'own' : 'no'}" title="${esc(c.name)}${have ? '' : '（未所持）'}">${c.emoji}</span>`;
         }
@@ -136,9 +136,10 @@
     const cb = CD.COMBO_MAP[id];
     if (!cb.cards) return;
     const deck = S.deck;
-    const keep = new Set(cb.cards);
-    for (const cid of cb.cards) {
-      if (deck.includes(cid)) continue;
+    const keep = new Set(cb.cards.flatMap((x) => [x, x + 'k']));
+    for (const base of cb.cards) {
+      if (deck.some((x) => CD.baseId(x) === base)) continue;
+      const cid = (S.me.cards[base + 'k'] || 0) > 0 ? base + 'k' : base; // キラ版を持っていればそっちを入れる
       if (deck.length >= CD.RULES.DECK_SIZE) {
         // 役に関係ないカードのうち、レアリティが低くコストの高いものから外す
         const out = deck.map((x, i) => ({ x, i })).filter((o) => !keep.has(o.x))
@@ -153,7 +154,7 @@
   }
   // カード詳細に「このカードを使うコンボ」
   function combosOf(cardId) {
-    return CD.COMBOS.filter((cb) => cb.cards && cb.cards.includes(cardId));
+    return CD.COMBOS.filter((cb) => cb.cards && cb.cards.includes(CD.baseId(cardId)));
   }
 
   window.Combo = { battleHTML, assistUids, toggle, assist, fire, deckPanelHTML, toDeck, combosOf, readyList };

@@ -398,7 +398,7 @@ function tutorialCpuAction(g) {
 }
 
 function makeCpuDeck() {
-  const ids = Object.keys(CARD_MAP).filter((id) => !CARD_MAP[id].custom);
+  const ids = Object.keys(CARD_MAP).filter((id) => !CARD_MAP[id].custom && !CARD_MAP[id].foil);
   const pool = shuffle(ids.slice()).slice(0, 14);
   const deck = [];
   for (const id of pool) {

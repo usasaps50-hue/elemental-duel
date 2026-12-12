@@ -16,7 +16,7 @@
   function openPackFx(cards, opts = {}) {
     const look = PACK_LOOK[opts.pack] || PACK_LOOK.normal;
     // 低レアから順に出す（いちばん良いカードが最後）
-    const list = cards.map((c, i) => ({ ...c, i, r: CD.CARD_MAP[c.id].rarity })).sort((a, b) => RANK[a.r] - RANK[b.r] || a.i - b.i);
+    const list = cards.map((c, i) => ({ ...c, i, r: CD.CARD_MAP[c.id].rarity, foil: !!CD.CARD_MAP[c.id].foil })).sort((a, b) => RANK[a.r] - RANK[b.r] || a.i - b.i);
     const best = list[list.length - 1].r;
     close();
     root = document.createElement('div');
@@ -88,7 +88,7 @@
     stack.className = 'po-stack';
     // 上に来るカードほど後ろに描く
     stack.innerHTML = st.list.map((c, n) => {
-      const hidden = RANK[c.r] >= 1;
+      const hidden = RANK[c.r] >= 1 || c.foil; // キラカードも裏向きで出す
       return `<div class="po-card ${hidden ? 'facedown' : ''} r-${c.r}" data-n="${n}" style="z-index:${100 - n};--n:${Math.min(n, 4)}">
         <div class="po-flip"><div class="po-face">${cardHTML(c.id, { isNew: c.isNew, style: '--w:var(--pw)' })}<div class="po-holo"></div></div>
         <div class="po-back"><div class="po-back-in">⚔️</div></div></div>
@@ -144,7 +144,8 @@
       burst(el, c.r);
       const tag = document.createElement('div');
       tag.className = 'po-rtag r-' + c.r;
-      tag.textContent = RLABEL[c.r] + '!';
+      tag.textContent = c.foil ? (RLABEL[c.r] ? RLABEL[c.r] + ' ✨キラ!' : '✨ キラカード!') : RLABEL[c.r] + '!';
+      if (c.foil) tag.classList.add('foil');
       el.appendChild(tag);
       el.classList.add('shown');
       activate();

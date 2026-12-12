@@ -377,9 +377,10 @@ on('POST', '/pack', async ({ t, user, body }) => {
   user.coins -= pack.price;
   const got = [];
   for (let i = 0; i < pack.count; i++) {
-    const pool = CD.CARDS.filter((c) => c.rarity === rollRarity(body.type === 'premium' && i === pack.count - 1));
-    const c = pool[Math.floor(Math.random() * pool.length)];
-    got.push({ id: c.id, isNew: !user.cards[c.id] });
+    const pool = CD.CARDS.slice(0, CD.BASE_COUNT).filter((c) => c.rarity === rollRarity(body.type === 'premium' && i === pack.count - 1));
+    let c = pool[Math.floor(Math.random() * pool.length)];
+    if (Math.random() < CD.FOIL_RATE) c = CD.CARD_MAP[c.id + 'k']; // たまにキラカード
+    got.push({ id: c.id, isNew: !user.cards[c.id], foil: !!c.foil });
     addCards(user, c.id, 1);
   }
   user.stats.packs++;
