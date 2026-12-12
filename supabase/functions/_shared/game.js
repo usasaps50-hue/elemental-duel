@@ -162,7 +162,7 @@ class Game {
 
     p.mana -= card.cost;
     p.hand.splice(idx, 1);
-    this.ev({ t: 'play', side: pi, id: card.id });
+    this.ev({ t: 'play', side: pi, id: card.id, uid, to: tgt ? (tgt.kind === 'hero' ? 'hero' + tgt.side : tgt.u.uid) : null });
     if (card.type === 'unit') {
       p.field.push({
         uid, id: card.id, atk: card.atk, hp: card.hp, maxHp: card.hp,
@@ -266,7 +266,11 @@ class Game {
       id: this.id, mode: this.mode, seq: this.seq, turnNo: this.turnNo, now: Date.now(),
       myTurn: this.turn === pi, turnEndsAt: this.turnEndsAt,
       me: { ...pub(me), hand: me.hand }, opp: pub(op),
-      log: this.log.slice(-12), events: this.events.map((e) => ('side' in e ? { ...e, mine: e.side === pi } : e)),
+      log: this.log.slice(-12), events: this.events.map((e) => {
+        const o = 'side' in e ? { ...e, mine: e.side === pi } : { ...e };
+        if (typeof o.to === 'string' && o.to.startsWith('hero')) o.to = Number(o.to.slice(4)) === pi ? 'heroMe' : 'heroOpp';
+        return o;
+      }),
       result: this.winner === null ? null : this.winner === 'draw' ? 'draw' : this.winner === pi ? 'win' : 'lose',
       endReason: this.endReason,
     };

@@ -557,9 +557,21 @@ function stopRealtime() {
   if (channel) { sb.removeChannel(channel); channel = null; }
   clearInterval(pingTimer); pingTimer = null;
 }
+// 届いた更新は順番に処理する（演出の途中で次の更新が来ても、終わってから描き直す）
+let fxQueue = Promise.resolve();
 function applyGame(g) {
   if (!g || !g.id) return;
+  S.lastGameAt = Date.now();
+  fxQueue = fxQueue.then(() => applyGameNow(g)).catch(() => {});
+}
+async function applyGameNow(g) {
+  if (S.game && g.seq < S.lastSeq && g.id === S.game.id) return; // 古い更新は捨てる
   const fresh = g.seq !== S.lastSeq;
+  // 演出は「今の画面」の上で再生する（倒されるユニットもまだ画面にある）
+  if (fresh && S.game && S.game.id === g.id && !document.hidden && BattleFx.hasFx(g)) {
+    S.sel = null; S.preview = null; renderBattle();
+    await BattleFx.playEvents(g);
+  }
   S.game = g; S.deadline = Date.now() + (g.turnEndsAt - g.now); S.lastGameAt = Date.now();
   if (fresh) { S.sel = null; S.preview = null; }
   S.lastSeq = g.seq;
@@ -589,7 +601,7 @@ function connectRealtime() {
   on('presence', () => { if (S.page === 'friends' && S.sub.friends === 'list') loadFriendsData(); });
   on('game', (g) => { if (!S.result || g.result) applyGame(g); });
   on('match', () => { S.inviteId = null; stopSearching(); S.modalClose = null; closeModal(); S.result = null; });
-  on('gameover', (r) => { S.result = r; renderBattle(); });
+  on('gameover', (r) => { fxQueue = fxQueue.then(() => { S.result = r; renderBattle(); }); });
   on('invite', (d) => {
     modal(`<div class="center col" style="align-items:center"><div class="avatar lg">${d.avatar}</div>
       <h3 style="margin-top:12px">${esc(d.from)} から対戦の招待！</h3><p class="muted small">フレンド対戦を受けますか？</p>

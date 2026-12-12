@@ -85,7 +85,7 @@
     { text: '「<b>ターン終了</b>」！', hi: endBtn, allow: ['end'], done: () => g().turnNo >= 6 },
     { text: '相手のターン…', allow: [], done: () => myTurn(7) },
     { text: 'とどめの準備！「<b>火炎弾</b>」は敵1体（<b>リーダーもOK</b>）に3ダメージ。<br>火炎弾をタップ → <b>相手のリーダーをタップ</b>！', hi: () => (selIs('hand', 'f3') ? heroOpp() : handEl('f3')), allow: ['hand:f3', 'hero'], done: () => g().opp.hp <= 5 },
-    { free: true, text: 'あとは自由にやってみよう！<b>緑に光るユニット</b>で相手のリーダーを攻撃して、HPを0にすれば勝ち！', low: true },
+    { free: true, text: 'あとは自由にやってみよう！<b>緑に光るユニット</b>で相手のリーダーを攻撃して、HPを0にすれば勝ち！' },
   ];
 
   function stepNow() {
@@ -109,12 +109,13 @@
     const G = g();
     if (!G || G.mode !== 'tutorial') { if (S.tutBattle) { S.tutBattle = null; coachOff(); } return; }
     if (!S.tutBattle || S.tutBattle.id !== G.id) S.tutBattle = { id: G.id, i: 0, ack: {} };
-    if (S.result || G.result) { coachOff(); return; }
+    if (S.result || G.result || S.tutBattle.hide) { coachOff(); return; }
     const s = stepNow();
     const i = S.tutBattle.i;
     coach({
       key: 'b' + i, text: s.text, target: s.hi, low: s.low,
-      buttons: s.next ? [{ label: '次へ ▶', fn: () => { S.tutBattle.ack[i] = true; tutBattleTick(); } }] : [],
+      buttons: s.next ? [{ label: '次へ ▶', fn: () => { S.tutBattle.ack[i] = true; tutBattleTick(); } }]
+        : s.free ? [{ label: 'OK！', fn: () => { S.tutBattle.hide = true; coachOff(); } }] : [],
     });
   }
 
