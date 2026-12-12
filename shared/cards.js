@@ -1,0 +1,172 @@
+// カードデータとルール（サーバーとブラウザの両方で使う）
+(function (root) {
+  const ELEMENTS = {
+    fire:  { name: '火', icon: '🔥', color: '#ff6b4a', dark: '#8a1f0f' },
+    water: { name: '水', icon: '💧', color: '#46a8ff', dark: '#0f3d7a' },
+    wind:  { name: '風', icon: '🍃', color: '#3fd69a', dark: '#0e5a3d' },
+    light: { name: '光', icon: '✨', color: '#ffd24a', dark: '#7a5a0a' },
+    dark:  { name: '闇', icon: '🌙', color: '#a774ff', dark: '#3a1a70' },
+  };
+
+  const RARITY = {
+    N:  { name: 'ノーマル', rate: 70, order: 0 },
+    R:  { name: 'レア', rate: 22, order: 1 },
+    SR: { name: 'スーパーレア', rate: 7, order: 2 },
+    UR: { name: 'ウルトラレア', rate: 1, order: 3 },
+  };
+
+  const KEYWORDS = {
+    rush:   { name: '速攻', desc: '場に出したターンに攻撃できる' },
+    guard:  { name: '守護', desc: '相手は守護を持つユニットから攻撃しなければならない' },
+    shield: { name: '聖盾', desc: '最初に受けるダメージを1回だけ無効にする' },
+  };
+
+  const TARGETS = {
+    enemyAny:  '敵1体（リーダー可）',
+    enemyUnit: '敵ユニット1体',
+    allyUnit:  '味方ユニット1体',
+  };
+
+  function C(id, name, el, rarity, type, cost, atk, hp, emoji, o) {
+    o = o || {};
+    return { id, name, el, rarity, type, cost, atk, hp, emoji, kw: o.kw || [], fx: o.fx || [], target: o.target || null };
+  }
+
+  const CARDS = [
+    // 火
+    C('f1', '火の子トカゲ', 'fire', 'N', 'unit', 1, 2, 1, '🦎'),
+    C('f2', '炎の剣士', 'fire', 'N', 'unit', 2, 3, 2, '🗡️'),
+    C('f3', '火炎弾', 'fire', 'N', 'spell', 2, 0, 0, '☄️', { target: 'enemyAny', fx: [{ t: 'dmg', v: 3 }] }),
+    C('f4', '爆炎狼', 'fire', 'R', 'unit', 3, 3, 2, '🐺', { kw: ['rush'] }),
+    C('f5', '溶岩巨人', 'fire', 'R', 'unit', 5, 6, 5, '🌋'),
+    C('f6', '紅蓮の魔導士', 'fire', 'SR', 'unit', 4, 3, 3, '🧙', { fx: [{ t: 'aoe', v: 1 }] }),
+    C('f7', 'インフェルノ', 'fire', 'SR', 'spell', 6, 0, 0, '🔥', { fx: [{ t: 'aoe', v: 3 }] }),
+    C('f8', '炎帝ヴォルカノス', 'fire', 'UR', 'unit', 8, 8, 7, '🐉', { kw: ['rush'], fx: [{ t: 'face', v: 3 }] }),
+    // 水
+    C('w1', '小さなクラゲ', 'water', 'N', 'unit', 1, 1, 3, '🪼'),
+    C('w2', '潮騒の兵士', 'water', 'N', 'unit', 2, 2, 3, '🔱'),
+    C('w3', '癒しの泉', 'water', 'N', 'spell', 2, 0, 0, '⛲', { fx: [{ t: 'heal', v: 5 }] }),
+    C('w4', '氷結の騎士', 'water', 'R', 'unit', 3, 2, 5, '🧊', { kw: ['guard'] }),
+    C('w5', '深海の賢者', 'water', 'R', 'unit', 4, 3, 4, '🐙', { fx: [{ t: 'draw', v: 1 }] }),
+    C('w6', '大津波', 'water', 'SR', 'spell', 5, 0, 0, '🌊', { fx: [{ t: 'aoe', v: 2 }, { t: 'draw', v: 1 }] }),
+    C('w7', '人魚の歌姫', 'water', 'SR', 'unit', 5, 4, 5, '🧜', { fx: [{ t: 'heal', v: 4 }, { t: 'draw', v: 1 }] }),
+    C('w8', '海神リヴァイア', 'water', 'UR', 'unit', 9, 7, 9, '🐋', { kw: ['guard'], fx: [{ t: 'aoe', v: 2 }] }),
+    // 風
+    C('n1', '風の妖精', 'wind', 'N', 'unit', 1, 1, 1, '🧚', { kw: ['rush'] }),
+    C('n2', '疾風の鷹', 'wind', 'N', 'unit', 2, 2, 1, '🦅', { kw: ['rush'] }),
+    C('n3', '追い風', 'wind', 'N', 'spell', 1, 0, 0, '💨', { fx: [{ t: 'draw', v: 1 }] }),
+    C('n4', '風刃の忍者', 'wind', 'R', 'unit', 3, 3, 3, '🥷', { kw: ['rush'] }),
+    C('n5', '嵐の射手', 'wind', 'R', 'unit', 4, 4, 3, '🏹', { fx: [{ t: 'face', v: 2 }] }),
+    C('n6', '竜巻', 'wind', 'SR', 'spell', 4, 0, 0, '🌪️', { target: 'enemyUnit', fx: [{ t: 'destroy' }] }),
+    C('n7', '天空の竜騎士', 'wind', 'SR', 'unit', 6, 5, 5, '🐲', { kw: ['rush', 'shield'] }),
+    C('n8', '風神ゼファー', 'wind', 'UR', 'unit', 7, 6, 6, '🌬️', { kw: ['rush'], fx: [{ t: 'draw', v: 2 }] }),
+    // 光
+    C('l1', '見習い僧侶', 'light', 'N', 'unit', 1, 1, 3, '🙏'),
+    C('l2', '光の盾兵', 'light', 'N', 'unit', 2, 1, 4, '🛡️', { kw: ['guard'] }),
+    C('l3', '祝福', 'light', 'N', 'spell', 1, 0, 0, '🌟', { target: 'allyUnit', fx: [{ t: 'buff', a: 2, h: 2 }] }),
+    C('l4', '聖騎士', 'light', 'R', 'unit', 3, 3, 3, '⚔️', { kw: ['shield'] }),
+    C('l5', '天使の守護者', 'light', 'R', 'unit', 4, 3, 5, '👼', { kw: ['guard'], fx: [{ t: 'heal', v: 3 }] }),
+    C('l6', '聖なる光', 'light', 'SR', 'spell', 3, 0, 0, '🔆', { target: 'enemyUnit', fx: [{ t: 'dmg', v: 4 }, { t: 'heal', v: 2 }] }),
+    C('l7', '大天使ミカエラ', 'light', 'SR', 'unit', 6, 5, 6, '😇', { kw: ['shield'], fx: [{ t: 'buffAll', a: 1, h: 1 }] }),
+    C('l8', '光神アマテラス', 'light', 'UR', 'unit', 8, 7, 8, '☀️', { kw: ['shield', 'guard'], fx: [{ t: 'heal', v: 5 }] }),
+    // 闇
+    C('d1', '影のコウモリ', 'dark', 'N', 'unit', 1, 2, 1, '🦇'),
+    C('d2', '骸骨兵', 'dark', 'N', 'unit', 2, 2, 2, '💀', { fx: [{ t: 'face', v: 1 }] }),
+    C('d3', '呪い', 'dark', 'N', 'spell', 2, 0, 0, '🕯️', { target: 'enemyUnit', fx: [{ t: 'dmg', v: 2 }, { t: 'draw', v: 1 }] }),
+    C('d4', '闇の暗殺者', 'dark', 'R', 'unit', 3, 4, 2, '🗡️', { kw: ['rush'] }),
+    C('d5', '吸血鬼の貴族', 'dark', 'R', 'unit', 5, 4, 5, '🧛', { fx: [{ t: 'face', v: 2 }, { t: 'heal', v: 2 }] }),
+    C('d6', '冥府の門', 'dark', 'SR', 'spell', 5, 0, 0, '🚪', { target: 'enemyUnit', fx: [{ t: 'destroy' }, { t: 'draw', v: 1 }] }),
+    C('d7', '死霊術師', 'dark', 'SR', 'unit', 4, 3, 4, '🧟', { fx: [{ t: 'draw', v: 2 }, { t: 'selfDmg', v: 2 }] }),
+    C('d8', '魔王ディアボロス', 'dark', 'UR', 'unit', 9, 9, 8, '👿', { fx: [{ t: 'aoe', v: 3 }] }),
+  ];
+
+  const CARD_MAP = {};
+  CARDS.forEach((c) => (CARD_MAP[c.id] = c));
+
+  function fxText(f) {
+    switch (f.t) {
+      case 'face': return `敵リーダーに${f.v}ダメージ`;
+      case 'heal': return `自分のリーダーを${f.v}回復`;
+      case 'draw': return `カードを${f.v}枚引く`;
+      case 'aoe': return `敵ユニット全体に${f.v}ダメージ`;
+      case 'dmg': return `${f.v}ダメージ`;
+      case 'destroy': return '破壊する';
+      case 'buff': return `+${f.a}/+${f.h}する`;
+      case 'buffAll': return `味方ユニット全体を+${f.a}/+${f.h}`;
+      case 'selfDmg': return `自分のリーダーに${f.v}ダメージ`;
+    }
+    return '';
+  }
+
+  function describe(card) {
+    const parts = [];
+    if (card.kw.length) parts.push(card.kw.map((k) => KEYWORDS[k].name).join('・'));
+    if (card.fx.length) {
+      let t = card.fx.map(fxText).join('。');
+      if (card.target) t = `${TARGETS[card.target]}に${t}`;
+      parts.push((card.type === 'unit' ? '登場時：' : '') + t);
+    }
+    return parts.join('\n');
+  }
+
+  const RULES = {
+    DECK_SIZE: 20,
+    MAX_HP: 25,
+    MAX_MANA: 10,
+    MAX_FIELD: 5,
+    MAX_HAND: 9,
+    TURN_SECONDS: 75,
+    PACKS: {
+      normal:  { name: 'スタンダードパック', price: 100, count: 5, desc: '5枚入り' },
+      premium: { name: 'プレミアムパック', price: 300, count: 5, desc: '5枚入り・SR以上1枚確定' },
+    },
+  };
+
+  function maxCopies(card) { return card.rarity === 'UR' ? 1 : 2; }
+
+  // デッキの検証。collection は {cardId: 枚数}
+  function validateDeck(deck, collection) {
+    if (!Array.isArray(deck)) return 'デッキの形式が不正です';
+    if (deck.length !== RULES.DECK_SIZE) return `デッキはちょうど${RULES.DECK_SIZE}枚にしてください`;
+    const counts = {};
+    for (const id of deck) {
+      const c = CARD_MAP[id];
+      if (!c) return '存在しないカードがあります';
+      counts[id] = (counts[id] || 0) + 1;
+      if (counts[id] > maxCopies(c)) return `「${c.name}」は${maxCopies(c)}枚までです`;
+      if (collection && counts[id] > (collection[id] || 0)) return `「${c.name}」の所持枚数が足りません`;
+    }
+    return null;
+  }
+
+  const TITLES = [
+    { id: 'rookie', name: '駆け出しの決闘者', desc: '最初から持っている称号' },
+    { id: 'win1', name: '初勝利', desc: '対戦で1勝する' },
+    { id: 'win10', name: '歴戦の戦士', desc: '対戦で10勝する' },
+    { id: 'win50', name: '伝説の決闘者', desc: '対戦で50勝する' },
+    { id: 'level5', name: '成長株', desc: 'レベル5に到達する' },
+    { id: 'level10', name: 'ベテラン', desc: 'レベル10に到達する' },
+    { id: 'collector', name: 'コレクター', desc: '20種類のカードを集める' },
+    { id: 'complete', name: '図鑑マスター', desc: '全種類のカードを集める' },
+    { id: 'lucky', name: '幸運の持ち主', desc: 'ウルトラレアを手に入れる' },
+    { id: 'merchant', name: '商人', desc: 'マーケットで3回売る' },
+    { id: 'trader', name: '交渉人', desc: 'トレードを3回成立させる' },
+    { id: 'social', name: '人気者', desc: 'フレンドを5人つくる' },
+    { id: 'rate1200', name: 'ランカー', desc: 'レート1200に到達する' },
+  ];
+  const TITLE_MAP = {};
+  TITLES.forEach((t) => (TITLE_MAP[t.id] = t));
+
+  const AVATARS = ['🧙', '🧝', '🧛', '🧜', '🥷', '🤴', '👸', '🦸', '🐲', '🦊', '🐱', '🐻', '🦁', '🐼', '🤖', '👻'];
+
+  function levelInfo(xp) {
+    // レベルnからn+1に必要な経験値は 100 + 50*(n-1)
+    let level = 1, rest = xp;
+    while (rest >= 100 + 50 * (level - 1)) { rest -= 100 + 50 * (level - 1); level++; }
+    return { level, cur: rest, need: 100 + 50 * (level - 1) };
+  }
+
+  const api = { ELEMENTS, RARITY, KEYWORDS, TARGETS, CARDS, CARD_MAP, RULES, TITLES, TITLE_MAP, AVATARS, describe, maxCopies, validateDeck, levelInfo };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.CardData = api;
+})(typeof window !== 'undefined' ? window : globalThis);
